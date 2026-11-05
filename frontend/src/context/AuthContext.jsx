@@ -83,18 +83,7 @@ export const AuthProvider = ({ children }) => {
 
   // Helper to determine destination route based on authorized role
   const getRoleRedirectPath = (targetRole) => {
-    const r = targetRole || (user ? user.role : 'Creator');
-    switch (r) {
-      case 'Admin':
-      case 'Manager':
-        return '/dashboard';
-      case 'Reviewer':
-        return '/dashboard/proof-cards';
-      case 'Creator':
-        return '/dashboard/scan/new';
-      default:
-        return '/dashboard';
-    }
+    return '/dashboard';
   };
 
   // One-click demo workspace seed and instant switch to any of the 4 roles

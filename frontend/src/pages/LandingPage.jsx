@@ -25,15 +25,19 @@ import { motion } from 'framer-motion';
 import { useAuth } from '../context/AuthContext';
 
 export default function LandingPage() {
-  const { loadDemoRole } = useAuth();
+  const { isAuthenticated, loadDemoRole } = useAuth();
   const navigate = useNavigate();
+  const [demoLoading, setDemoLoading] = useState(false);
 
   const handleLaunchDemo = async (role = 'Admin') => {
     try {
+      setDemoLoading(true);
       await loadDemoRole(role);
       navigate('/dashboard');
     } catch (err) {
       console.error(err);
+    } finally {
+      setDemoLoading(false);
     }
   };
 
@@ -84,19 +88,20 @@ export default function LandingPage() {
           className="mt-10 flex flex-col sm:flex-row items-center justify-center gap-4"
         >
           <Link
-            to="/register"
+            to={isAuthenticated ? "/dashboard" : "/register"}
             className="w-full sm:w-auto px-7 py-3 rounded-xl bg-[#7764B8] hover:bg-[#6653A5] text-white font-semibold text-sm shadow-subtle flex items-center justify-center space-x-2 transition-all"
           >
-            <span>Get Started Free</span>
+            <span>{isAuthenticated ? "Enter Dashboard" : "Get Started Free"}</span>
             <ArrowRight className="w-4 h-4" />
           </Link>
 
           <button
             onClick={() => handleLaunchDemo('Admin')}
+            disabled={demoLoading}
             className="w-full sm:w-auto px-7 py-3 rounded-xl bg-white hover:bg-[#F0ECF8] border border-[#E3E3E7] hover:border-[#B8AED4] text-[#171717] font-semibold text-sm shadow-subtle flex items-center justify-center space-x-2 transition-all"
           >
             <Sparkles className="w-4 h-4 text-[#7764B8]" />
-            <span>Explore Platform (Demo)</span>
+            <span>{demoLoading ? 'Launching Demo...' : 'Explore Platform (Demo)'}</span>
           </button>
         </motion.div>
 

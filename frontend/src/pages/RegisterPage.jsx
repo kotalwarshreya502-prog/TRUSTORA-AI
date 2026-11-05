@@ -100,6 +100,53 @@ export default function RegisterPage() {
           </span>
         </div>
 
+        {/* 1-Click Role Switcher for Evaluators / Judges */}
+        <div className="p-3.5 rounded-xl bg-[#F8F8FA] border border-[#E3E3E7] space-y-2 text-xs">
+          <div className="flex items-center justify-between text-[#666666]">
+            <span className="font-semibold text-[#171717] flex items-center space-x-1.5">
+              <Sparkles className="w-3.5 h-3.5 text-[#7764B8]" />
+              <span>1-Click Evaluator Sign-In</span>
+            </span>
+            <span className="text-[10px] bg-[#E1F0E2] text-[#378748] px-2 py-0.5 rounded-full font-bold">
+              VERIFIED
+            </span>
+          </div>
+          <div className="grid grid-cols-2 gap-1.5 text-[11px]">
+            <button
+              type="button"
+              onClick={() => handleQuickDemo('Admin')}
+              className="p-2 rounded-lg bg-white hover:bg-[#F0ECF8] text-[#171717] border border-[#E3E3E7] hover:border-[#B8AED4] text-left transition-all"
+            >
+              <div className="font-bold text-[11px] text-[#7764B8]">Admin</div>
+              <div className="text-[10px] text-[#666666] truncate">Shreya Kotalwar</div>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleQuickDemo('Manager')}
+              className="p-2 rounded-lg bg-white hover:bg-[#F0ECF8] text-[#171717] border border-[#E3E3E7] hover:border-[#B8AED4] text-left transition-all"
+            >
+              <div className="font-bold text-[11px] text-[#7764B8]">Manager</div>
+              <div className="text-[10px] text-[#666666] truncate">Brand Operations</div>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleQuickDemo('Creator')}
+              className="p-2 rounded-lg bg-white hover:bg-[#F0ECF8] text-[#171717] border border-[#E3E3E7] hover:border-[#B8AED4] text-left transition-all"
+            >
+              <div className="font-bold text-[11px] text-[#378748]">Creator</div>
+              <div className="text-[10px] text-[#666666] truncate">Pooja Kankhar</div>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleQuickDemo('Reviewer')}
+              className="p-2 rounded-lg bg-white hover:bg-[#F0ECF8] text-[#171717] border border-[#E3E3E7] hover:border-[#B8AED4] text-left transition-all"
+            >
+              <div className="font-bold text-[11px] text-[#7764B8]">Reviewer</div>
+              <div className="text-[10px] text-[#666666] truncate">Dhanashri Bhakare</div>
+            </button>
+          </div>
+        </div>
+
         {/* Continue with Google OAuth */}
         <div>
           <button
