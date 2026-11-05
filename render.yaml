@@ -53,11 +53,10 @@ services:
       - key: ANTHROPIC_API_KEY
         sync: false
 
-  # Frontend Web Service
+  # Frontend Static Site
   - type: web
     name: trustora-frontend
     runtime: static
-    plan: free
     rootDir: frontend
     buildCommand: npm install && npm run build
     staticPublishPath: dist
