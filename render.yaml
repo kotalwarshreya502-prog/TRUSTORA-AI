@@ -12,7 +12,7 @@ services:
       - key: NODE_ENV
         value: production
       - key: PORT
-        value: 5001
+        value: 10000
       - key: MONGODB_URI
         sync: false
       - key: JWT_SECRET
@@ -27,7 +27,7 @@ services:
         fromService:
           type: web
           name: trustora-ai-service
-          property: host
+          property: hostport
       - key: CLIENT_URL
         fromService:
           type: web
@@ -42,15 +42,11 @@ services:
     rootDir: ai-service
     buildCommand: pip install -r requirements.txt
     startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
-    healthCheckPath: /
+    healthCheckPath: /health
     envVars:
-      - key: PORT
-        value: 8000
       - key: GEMINI_API_KEY
         sync: false
       - key: OPENAI_API_KEY
-        sync: false
-      - key: ANTHROPIC_API_KEY
         sync: false
 
   # Frontend Static Site
@@ -69,5 +65,7 @@ services:
         fromService:
           type: web
           name: trustora-backend
-          property: host
+          property: hostport
+      - key: VITE_GOOGLE_CLIENT_ID
+        sync: false
 
