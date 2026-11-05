@@ -1,0 +1,55 @@
+# ========================
+# TRUSTORA AI — .gitignore
+# ========================
+
+# Environment variables (NEVER commit secrets)
+.env
+.env.local
+.env.production
+.env.staging
+.env.development
+
+# Dependencies
+node_modules/
+__pycache__/
+*.pyc
+.pnp.*
+.yarn/
+
+# Build output
+frontend/dist/
+frontend/build/
+backend/dist/
+
+# MongoDB local data
+backend/data/
+
+# User uploads (runtime artifacts)
+backend/uploads/
+
+# Tesseract OCR training data (large binary, download at runtime)
+backend/eng.traineddata
+
+# Runtime / debug files
+backend/data_store.json
+backend/query_users.mjs
+*.log
+npm-debug.log*
+
+# OS files
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# IDE / Editor
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Python virtual environments
+ai-service/venv/
+ai-service/.venv/
+ai-service/__pycache__/
+

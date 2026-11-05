@@ -12,10 +12,11 @@ export const protect = async (req, res, next) => {
   ) {
     try {
       token = req.headers.authorization.split(' ')[1];
-      const decoded = jwt.verify(
-        token,
-        process.env.JWT_SECRET || 'trustora_enterprise_governance_secret_token_98319435'
-      );
+      const secret = process.env.JWT_SECRET || (process.env.NODE_ENV !== 'production' ? 'dev_only_trustora_secret_CHANGE_IN_PRODUCTION' : null);
+      if (!secret) {
+        return res.status(500).json({ success: false, message: 'Server configuration error: JWT_SECRET not defined' });
+      }
+      const decoded = jwt.verify(token, secret);
       
       if (!isDbConnected()) {
         const user = store.data.users.find(u => u._id === decoded.id);

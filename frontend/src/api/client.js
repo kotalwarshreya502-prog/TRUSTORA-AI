@@ -1,7 +1,12 @@
 import axios from 'axios';
 
+// When deployed to production, VITE_API_URL can point to backend (e.g. https://trustora-backend.onrender.com)
+// If VITE_API_URL is provided, we ensure '/api' suffix is appended cleanly.
+const rawApiUrl = import.meta.env.VITE_API_URL ? import.meta.env.VITE_API_URL.replace(/\/+$/, '') : '';
+const baseURL = rawApiUrl ? (rawApiUrl.endsWith('/api') ? rawApiUrl : `${rawApiUrl}/api`) : '/api';
+
 const api = axios.create({
-  baseURL: '/api',
+  baseURL,
   headers: {
     'Content-Type': 'application/json',
   },

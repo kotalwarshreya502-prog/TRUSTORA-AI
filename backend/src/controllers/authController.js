@@ -6,12 +6,18 @@ import { isDbConnected } from '../config/db.js';
 import { store } from '../services/dataStore.js';
 import { logAuditEvent } from '../services/auditLogger.js';
 
-const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID || 'dummy_google_client_id');
+const JWT_SECRET = process.env.JWT_SECRET;
+if (!JWT_SECRET && process.env.NODE_ENV === 'production') {
+  throw new Error('FATAL: JWT_SECRET environment variable is not set. Cannot start in production without it.');
+}
+const EFFECTIVE_JWT_SECRET = JWT_SECRET || 'dev_only_trustora_secret_CHANGE_IN_PRODUCTION';
+
+const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID || '');
 
 const generateToken = (id) => {
   return jwt.sign(
     { id },
-    process.env.JWT_SECRET || 'trustora_enterprise_governance_secret_token_98319435',
+    EFFECTIVE_JWT_SECRET,
     { expiresIn: process.env.JWT_EXPIRES_IN || '7d' }
   );
 };
@@ -420,7 +426,7 @@ export const setPassword = async (req, res) => {
     // Mode 2: Via verification token (from requestSetPasswordToken)
     else if (verifyToken) {
       try {
-        const decoded = jwt.verify(verifyToken, process.env.JWT_SECRET || 'trustora_enterprise_governance_secret_token_98319435');
+        const decoded = jwt.verify(verifyToken, EFFECTIVE_JWT_SECRET);
         if (decoded.purpose !== 'set_password') {
           return res.status(400).json({ success: false, message: 'Invalid token purpose.' });
         }
@@ -547,7 +553,7 @@ export const requestSetPasswordToken = async (req, res) => {
 
     const setPasswordToken = jwt.sign(
       { id: user._id || user.id, purpose: 'set_password' },
-      process.env.JWT_SECRET || 'trustora_enterprise_governance_secret_token_98319435',
+      EFFECTIVE_JWT_SECRET,
       { expiresIn: '15m' }
     );
 

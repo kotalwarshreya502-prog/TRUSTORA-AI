@@ -50,32 +50,57 @@
 
 ### 1. Prerequisites
 - **Node.js** v18+ installed
-- **Python** 3.10+ installed
-- (Optional) **MongoDB Atlas** or local MongoDB (the system includes a zero-friction fallback so it runs immediately out of the box!)
+- **Python** 3.10+ installed (for AI service)
+- **MongoDB** (Local instance or MongoDB Atlas cluster connection string)
 
-### 2. Start the Backend Server
-```powershell
-# In PowerShell (Open Terminal 1)
-cd "E:\Youtube Workspace\TRUSTORA\backend"
-npm.cmd start
-```
-*Backend runs on `http://localhost:5000`*
+---
 
-### 3. Start the Frontend Application
-```powershell
-# In PowerShell (Open Terminal 2)
-cd "E:\Youtube Workspace\TRUSTORA\frontend"
-npm.cmd run dev
-```
-*Frontend runs on `http://localhost:5173`*
+### 2. Configure Environment Files
 
-### 4. (Optional) Start Python FastAPI AI Service
+Before starting each service, copy the provided `.env.example` templates:
+
 ```powershell
-# In PowerShell (Open Terminal 3)
-cd "E:\Youtube Workspace\TRUSTORA\ai-service"
-& "C:\Users\Asus\AppData\Local\Programs\Python\Python313\python.exe" -m uvicorn main:app --reload --port 8000
+# In root project directory
+Copy-Item "backend\.env.example" "backend\.env"
+Copy-Item "frontend\.env.example" "frontend\.env"
+Copy-Item "ai-service\.env.example" "ai-service\.env"
 ```
-*AI service runs on `http://localhost:8000`*
+
+Configure your credentials in `backend\.env`:
+- `MONGODB_URI`: Your MongoDB connection string (e.g. `mongodb://127.0.0.1:27017/trustora` or Atlas cluster)
+- `JWT_SECRET`: A secure random string for JWT session signing
+
+---
+
+### 3. Start the Backend Server (Terminal 1)
+```powershell
+cd backend
+npm install
+npm run dev
+```
+*Backend API runs on `http://localhost:5001` (Health check: `http://localhost:5001/api/health`)*
+
+---
+
+### 4. Start the Frontend Application (Terminal 2)
+```powershell
+cd frontend
+npm install
+npm run dev
+```
+*Frontend runs on `http://localhost:5173` (or next available port e.g. 5174/5175)*
+
+---
+
+### 5. Start the Python FastAPI AI Service (Terminal 3 - Optional)
+```powershell
+cd ai-service
+python -m venv venv
+.\venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+uvicorn main:app --reload --port 8000
+```
+*AI service runs on `http://localhost:8000` (Docs: `http://localhost:8000/docs`)*
 
 ---
 
