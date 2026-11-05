@@ -26,35 +26,24 @@ export default function LoginPage() {
     }
   };
 
-  // Real Google OAuth trigger using useGoogleLogin hook
-  const triggerGoogleOAuth = useGoogleLogin({
+  const googleSignIn = useGoogleLogin({
     onSuccess: async (tokenResponse) => {
       setError('');
       setLoading(true);
       try {
-        // Send Google token / credential to backend for verification & user login
-        const user = await googleLogin({
-          credential: tokenResponse.access_token || tokenResponse.credential,
-          tokenResponse,
-        });
+        const user = await googleLogin({ credential: tokenResponse.access_token });
         navigate(getRoleRedirectPath(user.role));
       } catch (err) {
-        setError(err.message || 'Google Sign-In failed.');
+        setError('Google Sign-In failed: ' + err.message);
       } finally {
         setLoading(false);
       }
     },
-    onError: (errorResponse) => {
-      console.warn('Google Sign-In Error:', errorResponse);
-      setError('Google Sign-In was cancelled or failed.');
+    onError: () => {
+      setError('Google Sign-In was cancelled or failed. Please try again.');
       setLoading(false);
     },
   });
-
-  const handleGoogleSignIn = () => {
-    setError('');
-    triggerGoogleOAuth();
-  };
 
   const handleQuickDemo = async (role) => {
     setError('');
@@ -133,7 +122,7 @@ export default function LoginPage() {
         <div>
           <button
             type="button"
-            onClick={handleGoogleSignIn}
+            onClick={() => googleSignIn()}
             disabled={loading}
             className="w-full py-2.5 px-4 rounded-xl bg-white hover:bg-[#F8F8FA] border border-[#E3E3E7] text-[#171717] text-xs font-semibold flex items-center justify-center space-x-2 shadow-subtle hover:border-[#B8AED4] transition-all"
           >

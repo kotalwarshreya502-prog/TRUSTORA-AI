@@ -199,54 +199,30 @@ export const login = async (req, res) => {
  */
 export const googleAuth = async (req, res) => {
   try {
-    const { credential, tokenResponse, demoProfile } = req.body;
+    const { credential, demoProfile } = req.body;
     let googleUser = null;
 
-    const clientId = process.env.GOOGLE_CLIENT_ID;
-
-    // Check if real token/credential provided and client ID configured
-    if ((credential || tokenResponse?.access_token) && clientId && clientId !== 'your_google_client_id_here') {
+    if (credential && process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_ID !== 'your_google_client_id_here') {
+      // Production Google Token Verification via google-auth-library
       try {
-        // Attempt 1: Verify as ID token using googleClient
-        try {
-          const ticket = await googleClient.verifyIdToken({
-            idToken: credential,
-            audience: clientId,
-          });
-          const payload = ticket.getPayload();
-          googleUser = {
-            googleId: payload.sub,
-            email: payload.email,
-            name: payload.name,
-            avatar: payload.picture,
-            isEmailVerified: payload.email_verified,
-          };
-        } catch (idErr) {
-          // Attempt 2: If access_token was passed (implicit flow), fetch from Google userinfo API
-          const accessToken = tokenResponse?.access_token || credential;
-          const userinfoRes = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
-            headers: { Authorization: `Bearer ${accessToken}` },
-          });
-
-          if (userinfoRes.ok) {
-            const data = await userinfoRes.json();
-            googleUser = {
-              googleId: data.sub,
-              email: data.email,
-              name: data.name,
-              avatar: data.picture,
-              isEmailVerified: data.email_verified,
-            };
-          } else {
-            throw new Error(`Google token verification failed: ${idErr.message}`);
-          }
-        }
+        const ticket = await googleClient.verifyIdToken({
+          idToken: credential,
+          audience: process.env.GOOGLE_CLIENT_ID,
+        });
+        const payload = ticket.getPayload();
+        googleUser = {
+          googleId: payload.sub,
+          email: payload.email,
+          name: payload.name,
+          avatar: payload.picture,
+          isEmailVerified: payload.email_verified,
+        };
       } catch (tokenErr) {
         console.warn('Google token verify failed:', tokenErr.message);
-        return res.status(401).json({ success: false, message: 'Google authentication failed: ' + tokenErr.message });
+        return res.status(401).json({ success: false, message: 'Google ID token verification failed.' });
       }
     } else {
-      // Demo / Evaluation Fallback
+      // Demo / Evaluation Fallback (with realistic verified email simulation)
       googleUser = {
         googleId: (demoProfile && demoProfile.id) || 'google_sub_9810488219',
         email: (demoProfile && demoProfile.email) || 'shreya.google@technova.io',
