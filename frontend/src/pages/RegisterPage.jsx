@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useGoogleLogin } from '@react-oauth/google';
 import { Link, useNavigate } from 'react-router-dom';
 import { ShieldCheck, Lock, Mail, User, ArrowRight, AlertCircle, Sparkles, CheckCircle2 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -47,23 +48,32 @@ export default function RegisterPage() {
     }
   };
 
-  const handleGoogleSignIn = async () => {
-    setError('');
-    setLoading(true);
-    try {
-      const user = await googleLogin({
-        demoProfile: {
-          name: 'Shreya Kotalwar (Google)',
-          email: 'shreya.google@technova.io',
-          role: 'Manager',
-        }
-      });
-      navigate(getRoleRedirectPath(user.role));
-    } catch (err) {
-      setError('Google Sign-In failed: ' + err.message);
-    } finally {
+  const triggerGoogleOAuth = useGoogleLogin({
+    onSuccess: async (tokenResponse) => {
+      setError('');
+      setLoading(true);
+      try {
+        const user = await googleLogin({
+          credential: tokenResponse.access_token || tokenResponse.credential,
+          tokenResponse,
+        });
+        navigate(getRoleRedirectPath(user.role));
+      } catch (err) {
+        setError(err.message || 'Google registration failed.');
+      } finally {
+        setLoading(false);
+      }
+    },
+    onError: (errorResponse) => {
+      console.warn('Google Sign-In Error:', errorResponse);
+      setError('Google Sign-In was cancelled or failed.');
       setLoading(false);
-    }
+    },
+  });
+
+  const handleGoogleSignIn = () => {
+    setError('');
+    triggerGoogleOAuth();
   };
 
   const handleQuickDemo = async (role) => {

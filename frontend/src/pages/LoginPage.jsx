@@ -26,24 +26,34 @@ export default function LoginPage() {
     }
   };
 
-  const handleGoogleSignIn = async () => {
-    setError('');
-    setLoading(true);
-    try {
-      // Calls Google OAuth integration or evaluates verified persona
-      const user = await googleLogin({
-        demoProfile: {
-          name: 'Shreya Kotalwar (Google)',
-          email: 'shreya.google@technova.io',
-          role: 'Creator',
-        }
-      });
-      navigate(getRoleRedirectPath(user.role));
-    } catch (err) {
-      setError('Google Sign-In failed: ' + err.message);
-    } finally {
+  // Real Google OAuth trigger using useGoogleLogin hook
+  const triggerGoogleOAuth = useGoogleLogin({
+    onSuccess: async (tokenResponse) => {
+      setError('');
+      setLoading(true);
+      try {
+        // Send Google token / credential to backend for verification & user login
+        const user = await googleLogin({
+          credential: tokenResponse.access_token || tokenResponse.credential,
+          tokenResponse,
+        });
+        navigate(getRoleRedirectPath(user.role));
+      } catch (err) {
+        setError(err.message || 'Google Sign-In failed.');
+      } finally {
+        setLoading(false);
+      }
+    },
+    onError: (errorResponse) => {
+      console.warn('Google Sign-In Error:', errorResponse);
+      setError('Google Sign-In was cancelled or failed.');
       setLoading(false);
-    }
+    },
+  });
+
+  const handleGoogleSignIn = () => {
+    setError('');
+    triggerGoogleOAuth();
   };
 
   const handleQuickDemo = async (role) => {
