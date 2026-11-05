@@ -1,0 +1,57 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    @apply bg-[#F8F8FA] text-[#171717] font-sans antialiased selection:bg-[#7764B8] selection:text-white;
+  }
+}
+
+/* Custom scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: #F8F8FA;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #B8AED4;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #7764B8;
+}
+
+/* Minimal card and badge utility classes */
+.trustora-card {
+  @apply bg-white border border-[#E3E3E7] rounded-2xl shadow-card transition-all;
+}
+
+.trustora-card-interactive {
+  @apply bg-white border border-[#E3E3E7] rounded-2xl shadow-card hover:shadow-card-hover hover:border-[#B8AED4] transition-all;
+}
+
+.trustora-badge-green {
+  @apply bg-[#E1F0E2] text-[#378748] border border-[#C5E4C7] font-semibold text-xs px-2.5 py-0.5 rounded-full inline-flex items-center space-x-1;
+}
+
+.trustora-badge-purple {
+  @apply bg-[#F0ECF8] text-[#7764B8] border border-[#DDD6EE] font-semibold text-xs px-2.5 py-0.5 rounded-full inline-flex items-center space-x-1;
+}
+
+.trustora-badge-gray {
+  @apply bg-[#F8F8FA] text-[#666666] border border-[#E3E3E7] font-medium text-xs px-2.5 py-0.5 rounded-full inline-flex items-center space-x-1;
+}
+
+.trustora-badge-warning {
+  @apply bg-[#FFF7E8] text-[#E6A23C] border border-[#FDE1B3] font-semibold text-xs px-2.5 py-0.5 rounded-full inline-flex items-center space-x-1;
+}
+
+.trustora-badge-error {
+  @apply bg-[#FDF0EE] text-[#D9534F] border border-[#F8CBC8] font-semibold text-xs px-2.5 py-0.5 rounded-full inline-flex items-center space-x-1;
+}

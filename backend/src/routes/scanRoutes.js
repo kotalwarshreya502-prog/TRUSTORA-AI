@@ -1,0 +1,35 @@
+import express from 'express';
+import {
+  submitComplianceScan,
+  getComplianceScans,
+  getScanStats,
+  getScanById,
+  getScanStatus,
+  updateProofCardAction,
+  makeAdminDecision,
+} from '../controllers/scanController.js';
+import { protect, authorize } from '../middleware/auth.js';
+import { upload } from '../middleware/upload.js';
+
+const router = express.Router();
+
+// Optional protect middleware: attaches req.user if valid Bearer token is present, else allows guest scan submission
+const optionalProtect = (req, res, next) => {
+  if (req.headers.authorization && req.headers.authorization.startsWith('Bearer')) {
+    return protect(req, res, next);
+  }
+  next();
+};
+
+// Scan submission & list
+router.post('/submit', optionalProtect, upload.single('posterFile'), submitComplianceScan);
+router.get('/', optionalProtect, getComplianceScans);
+router.get('/stats', optionalProtect, getScanStats);
+router.get('/:id/status', optionalProtect, getScanStatus);  // polling endpoint
+router.get('/:id', optionalProtect, getScanById);
+
+// Admin Proof Card actions & decisions
+router.post('/:id/proof-cards/:cardId/action', optionalProtect, updateProofCardAction);
+router.post('/:id/decision', optionalProtect, makeAdminDecision);
+
+export default router;
