@@ -22,7 +22,7 @@ import {
   History,
   Info
 } from 'lucide-react';
-import api from '../api/client';
+import api, { resolveMediaUrl } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 
 export default function ScanDetailPage() {
@@ -582,7 +582,7 @@ export default function ScanDetailPage() {
 
             <div className="rounded-xl overflow-hidden border border-[#E3E3E7] bg-[#F8F8FA] aspect-[16/10] relative">
               <img
-                src={scan.posterUrl}
+                src={resolveMediaUrl(scan.posterUrl)}
                 alt="Poster"
                 className="w-full h-full object-cover"
               />

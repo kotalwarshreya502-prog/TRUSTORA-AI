@@ -223,7 +223,10 @@ export const submitComplianceScan = async (req, res) => {
     }
 
     const scanId = `SCN-${Date.now()}-${Math.floor(1000 + Math.random() * 9000)}`;
-    const posterUrl = req.file ? `/uploads/${req.file.filename}` : (req.body.posterUrl || null);
+    const host = req.get('host');
+    const protocol = req.protocol === 'https' || req.headers['x-forwarded-proto'] === 'https' ? 'https' : 'http';
+    const serverBase = process.env.RENDER_EXTERNAL_URL || `${protocol}://${host}`;
+    const posterUrl = req.file ? `${serverBase}/uploads/${req.file.filename}` : (req.body.posterUrl || null);
     const posterFileName = req.file ? req.file.originalname : (samplePresetKey === 'clean' ? 'Demo_Clean_Campaign.png' : (samplePresetKey ? 'Demo_Violations_Poster.png' : 'no-poster.png'));
     const posterFileType = req.file ? req.file.mimetype : 'image/png';
     const filePath = req.file ? req.file.path : null;

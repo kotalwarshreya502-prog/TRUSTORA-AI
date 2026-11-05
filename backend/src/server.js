@@ -37,6 +37,7 @@ const allowedOrigins = [
   'http://localhost:5176',
   'http://localhost:5177',
   'http://localhost:5178',
+  'https://trustora-frontend-es8c.onrender.com',
 ];
 if (process.env.CLIENT_URL) {
   allowedOrigins.push(process.env.CLIENT_URL);
@@ -45,7 +46,7 @@ if (process.env.CLIENT_URL) {
 app.use(cors({
   origin: (origin, callback) => {
     // Allow requests with no origin (like mobile apps, curl, server-to-server) or matched origins
-    if (!origin || allowedOrigins.includes(origin) || allowedOrigins.includes('*')) {
+    if (!origin || allowedOrigins.includes(origin) || allowedOrigins.includes('*') || origin.endsWith('.onrender.com')) {
       return callback(null, true);
     }
     return callback(null, true); // Dev-friendly fallback

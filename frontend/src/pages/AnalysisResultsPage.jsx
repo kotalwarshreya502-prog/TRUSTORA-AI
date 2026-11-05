@@ -31,7 +31,7 @@ import {
   RefreshCw,
   Loader2
 } from 'lucide-react';
-import api from '../api/client';
+import api, { resolveMediaUrl } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 
 export default function AnalysisResultsPage() {
@@ -579,7 +579,7 @@ export default function AnalysisResultsPage() {
 
             <div className="rounded-xl overflow-hidden border border-[#E3E3E7] bg-[#F8F8FA] aspect-[16/11] relative">
               <img
-                src={scan.posterUrl}
+                src={resolveMediaUrl(scan.posterUrl)}
                 alt="Advertising Poster"
                 className="w-full h-full object-contain bg-[#171717]/5"
               />

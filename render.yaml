@@ -29,10 +29,7 @@ services:
           name: trustora-ai-service
           property: hostport
       - key: CLIENT_URL
-        fromService:
-          type: web
-          name: trustora-frontend
-          property: host
+        value: https://trustora-frontend-es8c.onrender.com
 
   # Python AI Service
   - type: web
@@ -62,10 +59,7 @@ services:
         destination: /index.html
     envVars:
       - key: VITE_API_URL
-        fromService:
-          type: web
-          name: trustora-backend
-          property: hostport
+        value: https://trustora-backend-6bj3.onrender.com
       - key: VITE_GOOGLE_CLIENT_ID
         sync: false
 
