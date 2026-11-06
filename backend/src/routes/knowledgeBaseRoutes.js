@@ -12,9 +12,8 @@ const router = express.Router();
 
 router.get('/', protect, getKnowledgeBase);
 router.get('/:id', protect, getKnowledgeBaseById);
-router.post('/', protect, authorize('Admin', 'Approver'), createKnowledgeBaseItem);
-router.put('/:id', protect, authorize('Admin', 'Approver'), updateKnowledgeBaseItem);
-router.delete('/:id', protect, authorize('Admin'), deleteKnowledgeBaseItem);
+router.post('/', protect, authorize('Manager', 'Admin'), createKnowledgeBaseItem);
+router.put('/:id', protect, authorize('Manager', 'Admin'), updateKnowledgeBaseItem);
+router.delete('/:id', protect, authorize('Manager', 'Admin'), deleteKnowledgeBaseItem);
 
 export default router;
-

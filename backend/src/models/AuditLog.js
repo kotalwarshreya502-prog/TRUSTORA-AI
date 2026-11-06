@@ -4,26 +4,43 @@ const auditLogSchema = new mongoose.Schema({
   userId: {
     type: String,
     default: 'SYSTEM',
+    index: true,
   },
   userName: {
     type: String,
     default: 'System Verifier',
   },
+  userEmail: {
+    type: String,
+    default: '',
+  },
   userRole: {
     type: String,
     default: 'System',
+    index: true,
+  },
+  category: {
+    type: String,
+    default: 'General',
+    index: true,
   },
   action: {
     type: String,
     required: true,
+    index: true,
   },
   entityType: {
     type: String,
-    required: true, // Campaign, KnowledgeBase, ProofCard, Approval, TrustReceipt
+    required: true, // Campaign, KnowledgeBase, ProofCard, Approval, TrustReceipt, User
   },
   entityId: {
     type: String,
     required: true,
+  },
+  campaignId: {
+    type: String,
+    default: '',
+    index: true,
   },
   previousValue: {
     type: mongoose.Schema.Types.Mixed,

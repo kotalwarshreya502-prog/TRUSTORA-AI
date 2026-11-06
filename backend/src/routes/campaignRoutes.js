@@ -7,9 +7,10 @@ import {
   runAiReview,
   submitCampaign,
   requestChanges,
+  forwardToManager,
   resubmitCampaign,
-  recommendCampaign,
   approveCampaign,
+  rejectCampaign,
 } from '../controllers/campaignController.js';
 import { protect, authorize } from '../middleware/auth.js';
 import { upload } from '../middleware/upload.js';
@@ -22,12 +23,13 @@ router.get('/:id', protect, getCampaignById);
 router.post('/:id/assets', protect, upload.single('file'), addAsset);
 router.post('/:id/run-ai-review', protect, runAiReview);
 
-// Human Workflow Endpoints (Slide 5: Draft > Submitted > AI Reviewed > Changes Requested > Resubmitted > Recommended > Approved)
+// Four-Role Workflow: Creator -> Reviewer -> Manager -> Final Decision
 router.post('/:id/submit', protect, submitCampaign);
-router.post('/:id/request-changes', protect, authorize('Reviewer', 'Approver', 'Admin'), requestChanges);
+router.post('/:id/request-changes', protect, authorize('Reviewer', 'Manager', 'Admin'), requestChanges);
+router.post('/:id/forward-to-manager', protect, authorize('Reviewer', 'Admin'), forwardToManager);
+router.post('/:id/recommend', protect, authorize('Reviewer', 'Admin'), forwardToManager); // alias
 router.post('/:id/resubmit', protect, resubmitCampaign);
-router.post('/:id/recommend', protect, authorize('Reviewer', 'Admin'), recommendCampaign);
-router.post('/:id/approve', protect, authorize('Approver', 'Admin'), approveCampaign);
+router.post('/:id/approve', protect, authorize('Manager', 'Admin'), approveCampaign);
+router.post('/:id/reject', protect, authorize('Manager', 'Admin'), rejectCampaign);
 
 export default router;
-

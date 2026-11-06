@@ -17,6 +17,25 @@ const knowledgeBaseSchema = new mongoose.Schema({
     required: true,
     enum: ['guideline', 'fact', 'pricing', 'glossary', 'logo', 'color', 'claim', 'compliance'],
     default: 'fact',
+    index: true,
+  },
+  brandOrProduct: {
+    type: String,
+    default: 'TechNova Global',
+    trim: true,
+  },
+  factTitle: {
+    type: String,
+    trim: true,
+  },
+  verificationStatus: {
+    type: String,
+    enum: ['Verified', 'Pending', 'Under_Review', 'Rejected'],
+    default: 'Verified',
+  },
+  managerIdentity: {
+    type: String,
+    default: 'Brand Governance Manager',
   },
   content: {
     type: String,

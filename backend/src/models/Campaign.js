@@ -35,18 +35,47 @@ const campaignSchema = new mongoose.Schema({
     type: String,
     enum: [
       'Draft',
+      'Scanning',
+      'Scan_Completed',
+      'Pending_Reviewer',
+      'Under_Review',
+      'Changes_Requested',
+      'Pending_Manager_Approval',
+      'Approved',
+      'Rejected',
+      // backward compatibility aliases
       'AI_Detected',
       'Creator_Editing',
       'Submitted_for_Review',
+      'Submitted',
       'Reviewer_Reviewed',
-      'Manager_Approval_Pending',
-      'Changes_Requested',
-      'Approved',
+      'Recommended',
+      'Resubmitted',
       'Resolved',
-      'Published',
-      'Rejected'
+      'Published'
     ],
     default: 'Draft',
+    index: true,
+  },
+  websiteUrl: {
+    type: String,
+    default: '',
+    trim: true,
+  },
+  submissionTime: {
+    type: Date,
+  },
+  reviewRecommendation: {
+    recommendedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    recommendedAt: Date,
+    comment: String,
+  },
+  managerDecision: {
+    decidedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    decidedAt: Date,
+    decision: { type: String, enum: ['Approved', 'Rejected', 'Changes_Requested', 'Pending'], default: 'Pending' },
+    comment: String,
+    reason: String,
   },
   complianceScore: {
     type: Number,

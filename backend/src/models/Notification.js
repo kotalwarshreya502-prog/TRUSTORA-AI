@@ -6,7 +6,9 @@ const notificationSchema = new mongoose.Schema({
     ref: 'User',
   },
   recipientRole: {
-    type: String, // 'Admin', 'Creator', 'Reviewer', 'Approver'
+    type: String,
+    enum: ['Admin', 'Manager', 'Creator', 'Reviewer', 'All'],
+    default: 'All',
   },
   title: {
     type: String,
@@ -18,8 +20,25 @@ const notificationSchema = new mongoose.Schema({
   },
   type: {
     type: String,
-    enum: ['campaign_submitted', 'ai_review_done', 'changes_requested', 'campaign_recommended', 'campaign_approved', 'fact_ripple_alert', 'system'],
+    enum: [
+      'campaign_submitted',
+      'reviewer_assigned',
+      'ai_review_done',
+      'changes_requested',
+      'campaign_recommended',
+      'campaign_approved',
+      'campaign_rejected',
+      'trust_receipt_issued',
+      'access_approved',
+      'access_rejected',
+      'fact_ripple_alert',
+      'system'
+    ],
     default: 'system',
+  },
+  campaignId: {
+    type: String,
+    default: '',
   },
   link: {
     type: String,

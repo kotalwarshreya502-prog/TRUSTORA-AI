@@ -60,10 +60,10 @@ export const seedTechNovaDemo = async (req, res) => {
     const approverUserData = {
       _id: '674011111111111111111104',
       name: 'Dr. Evelyn Reed',
-      email: 'approver@technova.io',
+      email: 'manager@technova.io',
       password: passwordHash,
-      role: 'Approver',
-      title: 'Chief Brand Officer & Legal Signatory',
+      role: 'Manager',
+      title: 'Chief Brand Governance Manager & Legal Signatory',
       organization: 'TechNova Global (Demo Workspace)',
       avatar: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=150',
       isActive: true,
@@ -897,49 +897,48 @@ export const seedTechNovaDemo = async (req, res) => {
       updatedAt: new Date(),
     };
 
-    // Persist to unified store
-    store.clear();
-    store.data.users = [adminUserData, reviewerUserData, creatorUserData, approverUserData];
-    store.data.organizations = [orgData];
-    store.data.knowledgeBases = kbItemsData;
-    store.data.campaigns = [demoCampaignData, approvedCampaignData];
-    store.data.campaignAssets = assetsData;
-    store.data.proofCards = proofCardsData;
-    store.data.intentLocks = intentLocksData;
-    store.data.trustReceipts = [receiptData];
-    store.data.auditLogs = auditLogsData;
-    store.data.notifications = notificationsData;
-    store.data.scans = [demoComplianceScan];
+    // Safe non-destructive persistence: never wipe existing records!
+    const existingEmails = new Set(store.data.users.map(u => u.email));
+    for (const u of [adminUserData, reviewerUserData, creatorUserData, approverUserData]) {
+      if (!existingEmails.has(u.email)) {
+        store.data.users.push(u);
+      }
+    }
+    const existingKbs = new Set(store.data.knowledgeBases.map(k => k.claimPassportId));
+    for (const kb of kbItemsData) {
+      if (!existingKbs.has(kb.claimPassportId)) {
+        store.data.knowledgeBases.push(kb);
+      }
+    }
+    const existingCamps = new Set(store.data.campaigns.map(c => c._id));
+    for (const c of [demoCampaignData, approvedCampaignData]) {
+      if (!existingCamps.has(c._id)) {
+        store.data.campaigns.push(c);
+      }
+    }
     store.save();
 
-    // If MongoDB is connected, also persist to MongoDB collections
+    // If MongoDB is connected, also safely upsert without deleting real user data
     if (isDbConnected()) {
       try {
-        await User.deleteMany();
-        await Organization.deleteMany();
-        await KnowledgeBase.deleteMany();
-        await Campaign.deleteMany();
-        await CampaignAsset.deleteMany();
-        await ProofCard.deleteMany();
-        await IntentLockCorrection.deleteMany();
-        await TrustReceipt.deleteMany();
-        await AuditLog.deleteMany();
-        await Notification.deleteMany();
-        await ComplianceScan.deleteMany();
-
-        await User.insertMany(store.data.users);
-        await Organization.insertMany(store.data.organizations);
-        await KnowledgeBase.insertMany(store.data.knowledgeBases);
-        await Campaign.insertMany(store.data.campaigns);
-        await CampaignAsset.insertMany(store.data.campaignAssets);
-        await ProofCard.insertMany(store.data.proofCards);
-        await IntentLockCorrection.insertMany(store.data.intentLocks);
-        await TrustReceipt.insertMany(store.data.trustReceipts);
-        await AuditLog.insertMany(store.data.auditLogs);
-        await Notification.insertMany(store.data.notifications);
-        await ComplianceScan.insertMany(store.data.scans);
+        for (const u of [adminUserData, reviewerUserData, creatorUserData, approverUserData]) {
+          await User.findOneAndUpdate({ email: u.email }, { $setOnInsert: u }, { upsert: true });
+        }
+        for (const kb of kbItemsData) {
+          await KnowledgeBase.findOneAndUpdate({ claimPassportId: kb.claimPassportId }, { $setOnInsert: kb }, { upsert: true });
+        }
+        for (const c of [demoCampaignData, approvedCampaignData]) {
+          await Campaign.findOneAndUpdate({ _id: c._id }, { $setOnInsert: c }, { upsert: true });
+        }
+        for (const p of proofCardsData) {
+          await ProofCard.findOneAndUpdate({ cardId: p.cardId }, { $setOnInsert: p }, { upsert: true });
+        }
+        for (const s of [demoComplianceScan]) {
+          await ComplianceScan.findOneAndUpdate({ scanId: s.scanId }, { $setOnInsert: s }, { upsert: true });
+        }
+        await TrustReceipt.findOneAndUpdate({ receiptId: receiptData.receiptId }, { $setOnInsert: receiptData }, { upsert: true });
       } catch (dbErr) {
-        console.warn('Sync to MongoDB Atlas skipped:', dbErr.message);
+        console.warn('Safe sync to MongoDB Atlas notice:', dbErr.message);
       }
     }
 
@@ -952,7 +951,7 @@ export const seedTechNovaDemo = async (req, res) => {
           { email: 'admin@technova.io', role: 'Admin (Shreya Kotalwar)' },
           { email: 'reviewer@technova.io', role: 'Reviewer (Dhanashri Dilip Bhakare)' },
           { email: 'creator@technova.io', role: 'Creator (Pooja Kankhar)' },
-          { email: 'approver@technova.io', role: 'Approver (Dr. Evelyn Reed)' },
+          { email: 'manager@technova.io', role: 'Manager (Dr. Evelyn Reed)' },
         ],
         password: 'password123',
         activeDemoCampaignId: demoCampaignId,

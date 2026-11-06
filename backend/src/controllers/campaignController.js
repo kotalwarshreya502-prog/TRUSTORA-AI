@@ -3,6 +3,7 @@ import { CampaignAsset } from '../models/CampaignAsset.js';
 import { ProofCard } from '../models/ProofCard.js';
 import { IntentLockCorrection } from '../models/IntentLockCorrection.js';
 import { Notification } from '../models/Notification.js';
+import { User } from '../models/User.js';
 import { isDbConnected } from '../config/db.js';
 import { store } from '../services/dataStore.js';
 import { runBrandVerification } from '../services/aiVerificationEngine.js';
@@ -15,6 +16,13 @@ export const getCampaigns = async (req, res) => {
 
     if (!isDbConnected()) {
       let list = [...store.data.campaigns];
+      // Role visibility: Creator only sees own campaigns unless Admin/Manager/Reviewer
+      if (req.user && req.user.role === 'Creator') {
+        list = list.filter(c => String(c.creator) === String(req.user._id));
+      } else if (req.user && req.user.role === 'Reviewer') {
+        list = list.filter(c => String(c.assignedReviewer) === String(req.user._id) || c.status !== 'Draft');
+      }
+
       if (status) list = list.filter(c => c.status === status);
       if (search) {
         const s = search.toLowerCase();
@@ -24,18 +32,32 @@ export const getCampaigns = async (req, res) => {
     }
 
     const query = {};
+    // Role visibility: Creator only sees own campaigns
+    if (req.user && req.user.role === 'Creator') {
+      query.creator = req.user._id;
+    } else if (req.user && req.user.role === 'Reviewer') {
+      query.$or = [
+        { assignedReviewer: req.user._id },
+        { status: { $in: ['Pending_Reviewer', 'Under_Review', 'Submitted_for_Review', 'Submitted'] } }
+      ];
+    }
+
     if (status) query.status = status;
     if (search) {
-      query.$or = [
-        { name: new RegExp(search, 'i') },
-        { description: new RegExp(search, 'i') }
+      query.$and = [
+        {
+          $or: [
+            { name: new RegExp(search, 'i') },
+            { description: new RegExp(search, 'i') }
+          ]
+        }
       ];
     }
 
     const campaigns = await Campaign.find(query)
       .populate('creator', 'name email role')
-      .populate('reviewer', 'name email role')
-      .populate('approver', 'name email role')
+      .populate('assignedReviewer', 'name email role')
+      .populate('managerApprover', 'name email role')
       .sort({ updatedAt: -1 });
 
     return res.json({ success: true, count: campaigns.length, campaigns });
@@ -49,12 +71,12 @@ export const getCampaignById = async (req, res) => {
     const { id } = req.params;
 
     if (!isDbConnected()) {
-      const campaign = store.data.campaigns.find(c => c._id === id);
+      const campaign = store.data.campaigns.find(c => String(c._id) === String(id));
       if (!campaign) return res.status(404).json({ success: false, message: 'Campaign not found' });
 
-      const assets = store.data.campaignAssets.filter(a => a.campaign === id);
-      const proofCards = store.data.proofCards.filter(p => p.campaign === id);
-      const intentLocks = store.data.intentLocks.filter(i => i.campaign === id);
+      const assets = store.data.campaignAssets.filter(a => String(a.campaign) === String(id));
+      const proofCards = store.data.proofCards.filter(p => String(p.campaign) === String(id));
+      const intentLocks = store.data.intentLocks.filter(i => String(i.campaign) === String(id));
 
       return res.json({
         success: true,
@@ -67,11 +89,16 @@ export const getCampaignById = async (req, res) => {
 
     const campaign = await Campaign.findById(id)
       .populate('creator', 'name email role')
-      .populate('reviewer', 'name email role')
-      .populate('approver', 'name email role');
+      .populate('assignedReviewer', 'name email role')
+      .populate('managerApprover', 'name email role');
 
     if (!campaign) {
       return res.status(404).json({ success: false, message: 'Campaign not found' });
+    }
+
+    // Role security check
+    if (req.user.role === 'Creator' && String(campaign.creator?._id || campaign.creator) !== String(req.user._id)) {
+      return res.status(403).json({ success: false, message: 'Unauthorized: You can only view your own campaigns.' });
     }
 
     const assets = await CampaignAsset.find({
@@ -96,7 +123,11 @@ export const getCampaignById = async (req, res) => {
 
 export const createCampaign = async (req, res) => {
   try {
-    const { name, description, targetAudience, marketingChannel, language } = req.body;
+    const { name, description, targetAudience, marketingChannel, language, websiteUrl } = req.body;
+
+    if (!name) {
+      return res.status(400).json({ success: false, message: 'Campaign name is required.' });
+    }
 
     if (!isDbConnected()) {
       const newCamp = {
@@ -106,6 +137,7 @@ export const createCampaign = async (req, res) => {
         targetAudience: targetAudience || 'Enterprise Technology Buyers',
         marketingChannel: marketingChannel || 'Multi-Channel (Instagram, Web, Facebook, Email, Marathi)',
         language: language || 'English & Marathi',
+        websiteUrl: websiteUrl || '',
         status: 'Draft',
         complianceScore: 100,
         criticalIssuesCount: 0,
@@ -125,6 +157,7 @@ export const createCampaign = async (req, res) => {
       };
       store.data.campaigns.unshift(newCamp);
       store.save();
+
       return res.status(201).json({ success: true, campaign: newCamp });
     }
 
@@ -134,6 +167,7 @@ export const createCampaign = async (req, res) => {
       targetAudience: targetAudience || 'Enterprise Technology Buyers & Decision Makers',
       marketingChannel: marketingChannel || 'Multi-Channel (Instagram, Web, Facebook, Email, Marathi)',
       language: language || 'English & Marathi',
+      websiteUrl: websiteUrl || '',
       status: 'Draft',
       creator: req.user._id,
       currentVersion: 1,
@@ -145,6 +179,20 @@ export const createCampaign = async (req, res) => {
         complianceScore: 100,
         assetsCount: 0,
       }]
+    });
+
+    await logAuditEvent({
+      userId: req.user._id.toString(),
+      userName: req.user.name,
+      userEmail: req.user.email,
+      userRole: req.user.role,
+      category: 'Campaign_Management',
+      action: 'CAMPAIGN_CREATED',
+      entityType: 'Campaign',
+      entityId: campaign._id.toString(),
+      campaignId: campaign._id.toString(),
+      newValue: { name: campaign.name, status: 'Draft' },
+      details: `Creator ${req.user.name} created campaign "${campaign.name}".`,
     });
 
     return res.status(201).json({ success: true, campaign });
@@ -160,7 +208,7 @@ export const addAsset = async (req, res) => {
     let fileUrl = req.file ? `/uploads/${req.file.filename}` : (req.body.fileUrl || '');
 
     if (!isDbConnected()) {
-      const camp = store.data.campaigns.find(c => c._id === id);
+      const camp = store.data.campaigns.find(c => String(c._id) === String(id));
       if (!camp) return res.status(404).json({ success: false, message: 'Campaign not found' });
 
       const asset = {
@@ -169,13 +217,13 @@ export const addAsset = async (req, res) => {
         version: camp.currentVersion,
         name: name || (req.file ? req.file.originalname : 'Campaign Asset'),
         channel: channel || 'General',
-        assetType: assetType || 'text',
+        assetType: assetType || 'image',
         fileUrl,
         rawContent: rawContent || '',
         ocrExtractedText: ocrExtractedText || rawContent || '',
-        imageMeta: imageMeta || { width: 1200, height: 630, dominantColor: '#0B132B', contrastRatio: 4.8, hasLogo: true, altText: 'Promotion asset' },
+        imageMeta: imageMeta || { width: 1200, height: 630, dominantColor: '#0B132B' },
         status: 'Needs_Review',
-        language: language || (channel === 'Marathi Ad' ? 'Marathi' : 'English'),
+        language: language || 'English',
         createdAt: new Date(),
       };
       store.data.campaignAssets.push(asset);
@@ -191,12 +239,25 @@ export const addAsset = async (req, res) => {
       version: campaign.currentVersion,
       name: name || (req.file ? req.file.originalname : 'Campaign Asset'),
       channel: channel || 'General',
-      assetType: assetType || 'text',
+      assetType: assetType || 'image',
       fileUrl,
       rawContent: rawContent || '',
       ocrExtractedText: ocrExtractedText || rawContent || '',
-      imageMeta: imageMeta || { width: 1200, height: 630, dominantColor: '#0B132B', contrastRatio: 4.8, hasLogo: true, altText: 'Promotion asset' },
-      language: language || (channel === 'Marathi Ad' ? 'Marathi' : 'English'),
+      imageMeta: imageMeta || { width: 1200, height: 630, dominantColor: '#0B132B' },
+      language: language || 'English',
+    });
+
+    await logAuditEvent({
+      userId: req.user._id.toString(),
+      userName: req.user.name,
+      userEmail: req.user.email,
+      userRole: req.user.role,
+      category: 'Asset_Management',
+      action: 'ASSET_UPLOADED',
+      entityType: 'CampaignAsset',
+      entityId: asset._id.toString(),
+      campaignId: campaign._id.toString(),
+      details: `Uploaded asset "${asset.name}" for campaign "${campaign.name}" v${campaign.currentVersion}.`,
     });
 
     return res.status(201).json({ success: true, asset });
@@ -210,26 +271,24 @@ export const runAiReview = async (req, res) => {
     const { id } = req.params;
 
     if (!isDbConnected()) {
-      const campaign = store.data.campaigns.find(c => c._id === id);
+      const campaign = store.data.campaigns.find(c => String(c._id) === String(id));
       if (!campaign) return res.status(404).json({ success: false, message: 'Campaign not found' });
 
-      const assets = store.data.campaignAssets.filter(a => a.campaign === id);
+      const assets = store.data.campaignAssets.filter(a => String(a.campaign) === String(id));
       if (assets.length === 0) {
         return res.status(400).json({ success: false, message: 'Please upload at least one asset before running AI Brand Review.' });
       }
 
-      // Filter open proof cards from store
-      store.data.proofCards = store.data.proofCards.filter(p => p.campaign !== id);
-      store.data.intentLocks = store.data.intentLocks.filter(i => i.campaign !== id);
+      store.data.proofCards = store.data.proofCards.filter(p => String(p.campaign) !== String(id));
+      store.data.intentLocks = store.data.intentLocks.filter(i => String(i.campaign) !== String(id));
 
       const verificationResults = await runBrandVerification(campaign, assets);
 
-      campaign.status = 'AI_Reviewed';
+      campaign.status = 'Scan_Completed';
       campaign.complianceScore = verificationResults.complianceScore;
       campaign.criticalIssuesCount = verificationResults.criticalCount;
       campaign.prePublishGatePassed = verificationResults.criticalCount === 0;
 
-      // Add to store
       store.data.proofCards.push(...verificationResults.proofCards);
       store.data.intentLocks.push(...verificationResults.intentLockCorrections);
       store.save();
@@ -257,11 +316,24 @@ export const runAiReview = async (req, res) => {
 
     const verificationResults = await runBrandVerification(campaign, assets);
 
-    campaign.status = 'AI_Reviewed';
+    campaign.status = 'Scan_Completed';
     campaign.complianceScore = verificationResults.complianceScore;
     campaign.criticalIssuesCount = verificationResults.criticalCount;
     campaign.prePublishGatePassed = verificationResults.criticalCount === 0;
     await campaign.save();
+
+    await logAuditEvent({
+      userId: req.user._id.toString(),
+      userName: req.user.name,
+      userEmail: req.user.email,
+      userRole: req.user.role,
+      category: 'AI_Review',
+      action: 'AI_REVIEW_COMPLETED',
+      entityType: 'Campaign',
+      entityId: campaign._id.toString(),
+      campaignId: campaign._id.toString(),
+      details: `AI Brand Review completed for "${campaign.name}". Score: ${verificationResults.complianceScore}%, Critical issues: ${verificationResults.criticalCount}.`,
+    });
 
     return res.json({
       success: true,
@@ -276,43 +348,109 @@ export const runAiReview = async (req, res) => {
   }
 };
 
+/**
+ * STEP 1: Creator Submits Campaign -> Assigns Reviewer -> Status: Pending_Reviewer
+ */
 export const submitCampaign = async (req, res) => {
   try {
     const { id } = req.params;
+
     if (!isDbConnected()) {
-      const camp = store.data.campaigns.find(c => c._id === id);
-      if (camp) {
-        camp.status = 'Submitted';
-        store.save();
-      }
-      return res.json({ success: true, campaign: camp });
+      const camp = store.data.campaigns.find(c => String(c._id) === String(id));
+      if (!camp) return res.status(404).json({ success: false, message: 'Campaign not found' });
+
+      // Find reviewer
+      const reviewer = store.data.users.find(u => u.role === 'Reviewer');
+      camp.status = 'Pending_Reviewer';
+      camp.submissionTime = new Date();
+      if (reviewer) camp.assignedReviewer = reviewer._id;
+      store.save();
+
+      return res.json({
+        success: true,
+        message: 'Campaign submitted for review! Dispatched to Reviewer Queue.',
+        campaign: camp
+      });
     }
 
     const campaign = await Campaign.findById(id);
-    campaign.status = 'Submitted';
+    if (!campaign) return res.status(404).json({ success: false, message: 'Campaign not found' });
+
+    // Find available Reviewer
+    let reviewer = await User.findOne({ role: 'Reviewer', isActive: true });
+    if (!reviewer) {
+      reviewer = await User.findOne({ role: 'Admin' });
+    }
+
+    campaign.status = 'Pending_Reviewer';
+    campaign.submissionTime = new Date();
+    if (reviewer) campaign.assignedReviewer = reviewer._id;
     await campaign.save();
-    return res.json({ success: true, campaign });
+
+    // Create Notification for Reviewer
+    if (reviewer) {
+      await Notification.create({
+        userId: reviewer._id,
+        recipientRole: 'Reviewer',
+        title: 'New Campaign Assigned for Review',
+        message: `Campaign "${campaign.name}" submitted by ${req.user.name}. Ready for compliance verification.`,
+        type: 'campaign_submitted',
+        campaignId: campaign._id.toString(),
+        link: `/dashboard/campaigns/${campaign._id}`,
+      });
+    }
+
+    await logAuditEvent({
+      userId: req.user._id.toString(),
+      userName: req.user.name,
+      userEmail: req.user.email,
+      userRole: req.user.role,
+      category: 'Workflow',
+      action: 'CAMPAIGN_SUBMITTED',
+      entityType: 'Campaign',
+      entityId: campaign._id.toString(),
+      campaignId: campaign._id.toString(),
+      details: `Creator ${req.user.name} submitted campaign "${campaign.name}" for review. Assigned to Reviewer ${reviewer ? reviewer.name : 'Queue'}.`,
+    });
+
+    return res.json({
+      success: true,
+      message: 'Campaign submitted successfully! Dispatched to Reviewer Queue.',
+      campaign
+    });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
   }
 };
 
+/**
+ * STEP 2: Reviewer/Manager Requests Changes -> Status: Changes_Requested -> Creator Notified
+ */
 export const requestChanges = async (req, res) => {
   try {
     const { id } = req.params;
     const { comments } = req.body;
 
     if (!isDbConnected()) {
-      const camp = store.data.campaigns.find(c => c._id === id);
-      if (camp) {
-        camp.status = 'Changes_Requested';
-        camp.prePublishGatePassed = false;
-        store.save();
-      }
-      return res.json({ success: true, campaign: camp });
+      const camp = store.data.campaigns.find(c => String(c._id) === String(id));
+      if (!camp) return res.status(404).json({ success: false, message: 'Campaign not found' });
+
+      camp.status = 'Changes_Requested';
+      camp.prePublishGatePassed = false;
+      camp.reviewerComments = camp.reviewerComments || [];
+      camp.reviewerComments.push({
+        author: req.user.name,
+        role: req.user.role,
+        comment: comments || 'Please resolve flagged proof cards and adjust claims.',
+        timestamp: new Date()
+      });
+      store.save();
+      return res.json({ success: true, message: 'Changes requested from Creator.', campaign: camp });
     }
 
-    const campaign = await Campaign.findById(id);
+    const campaign = await Campaign.findById(id).populate('creator');
+    if (!campaign) return res.status(404).json({ success: false, message: 'Campaign not found' });
+
     campaign.status = 'Changes_Requested';
     campaign.prePublishGatePassed = false;
     campaign.reviewerComments.push({
@@ -322,66 +460,135 @@ export const requestChanges = async (req, res) => {
       timestamp: new Date()
     });
     await campaign.save();
-    return res.json({ success: true, campaign });
+
+    // Notify Creator
+    if (campaign.creator) {
+      await Notification.create({
+        userId: campaign.creator._id || campaign.creator,
+        recipientRole: 'Creator',
+        title: 'Changes Requested on Your Campaign',
+        message: `${req.user.role} ${req.user.name} requested changes on "${campaign.name}": "${comments || 'Review comments attached'}"`,
+        type: 'changes_requested',
+        campaignId: campaign._id.toString(),
+        link: `/dashboard/campaigns/${campaign._id}`,
+      });
+    }
+
+    await logAuditEvent({
+      userId: req.user._id.toString(),
+      userName: req.user.name,
+      userEmail: req.user.email,
+      userRole: req.user.role,
+      category: 'Workflow',
+      action: 'CHANGES_REQUESTED',
+      entityType: 'Campaign',
+      entityId: campaign._id.toString(),
+      campaignId: campaign._id.toString(),
+      details: `${req.user.role} ${req.user.name} requested changes on campaign "${campaign.name}".`,
+    });
+
+    return res.json({ success: true, message: 'Changes requested successfully.', campaign });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
   }
 };
 
-export const resubmitCampaign = async (req, res) => {
+/**
+ * STEP 2b: Reviewer Forwards to Manager with Recommendation -> Status: Pending_Manager_Approval
+ * Reviewer CANNOT approve! Only forwards to Manager.
+ */
+export const forwardToManager = async (req, res) => {
   try {
     const { id } = req.params;
+    const { comments } = req.body;
+
     if (!isDbConnected()) {
-      const camp = store.data.campaigns.find(c => c._id === id);
-      if (camp) {
-        camp.currentVersion += 1;
-        camp.status = 'Resubmitted';
-        store.save();
-      }
-      return res.json({ success: true, campaign: camp });
+      const camp = store.data.campaigns.find(c => String(c._id) === String(id));
+      if (!camp) return res.status(404).json({ success: false, message: 'Campaign not found' });
+
+      camp.status = 'Pending_Manager_Approval';
+      camp.reviewRecommendation = {
+        recommendedBy: req.user._id,
+        recommendedAt: new Date(),
+        comment: comments || 'Compliance checks verified. Recommended for Manager sign-off.',
+      };
+      store.save();
+      return res.json({
+        success: true,
+        message: 'Campaign verified and forwarded to Manager for final approval decision.',
+        campaign: camp
+      });
     }
 
     const campaign = await Campaign.findById(id);
-    campaign.currentVersion += 1;
-    campaign.status = 'Resubmitted';
-    await campaign.save();
-    return res.json({ success: true, campaign });
-  } catch (error) {
-    return res.status(500).json({ success: false, message: error.message });
-  }
-};
+    if (!campaign) return res.status(404).json({ success: false, message: 'Campaign not found' });
 
-export const recommendCampaign = async (req, res) => {
-  try {
-    const { id } = req.params;
-    if (!isDbConnected()) {
-      const camp = store.data.campaigns.find(c => c._id === id);
-      if (camp) {
-        camp.status = 'Recommended';
-        store.save();
-      }
-      return res.json({ success: true, campaign: camp });
+    campaign.status = 'Pending_Manager_Approval';
+    campaign.reviewRecommendation = {
+      recommendedBy: req.user._id,
+      recommendedAt: new Date(),
+      comment: comments || 'Compliance checks verified. Recommended for Manager sign-off.',
+    };
+    await campaign.save();
+
+    // Notify all Managers & Admins
+    const managers = await User.find({ role: { $in: ['Manager', 'Admin'] }, isActive: true });
+    for (const m of managers) {
+      await Notification.create({
+        userId: m._id,
+        recipientRole: 'Manager',
+        title: 'Campaign Ready for Manager Final Decision',
+        message: `Reviewer ${req.user.name} recommended campaign "${campaign.name}" for final sign-off.`,
+        type: 'campaign_recommended',
+        campaignId: campaign._id.toString(),
+        link: `/dashboard/campaigns/${campaign._id}`,
+      });
     }
 
-    const campaign = await Campaign.findById(id);
-    campaign.status = 'Recommended';
-    await campaign.save();
-    return res.json({ success: true, campaign });
+    await logAuditEvent({
+      userId: req.user._id.toString(),
+      userName: req.user.name,
+      userEmail: req.user.email,
+      userRole: req.user.role,
+      category: 'Workflow',
+      action: 'FORWARDED_TO_MANAGER',
+      entityType: 'Campaign',
+      entityId: campaign._id.toString(),
+      campaignId: campaign._id.toString(),
+      details: `Reviewer ${req.user.name} recommended campaign "${campaign.name}" and forwarded to Manager.`,
+    });
+
+    return res.json({
+      success: true,
+      message: 'Campaign verified and forwarded to Manager for final approval decision.',
+      campaign
+    });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
   }
 };
 
+/**
+ * STEP 3a: Manager Approves Campaign -> Generates Trust Receipt -> Status: Approved
+ * STRICT AUTHORIZATION: Only Manager or Admin!
+ */
 export const approveCampaign = async (req, res) => {
   try {
     const { id } = req.params;
 
+    if (!['Manager', 'Admin'].includes(req.user.role)) {
+      return res.status(403).json({
+        success: false,
+        message: 'Forbidden: Only an authorized Manager or Admin can make the final approval decision.'
+      });
+    }
+
     if (!isDbConnected()) {
-      const camp = store.data.campaigns.find(c => c._id === id);
+      const camp = store.data.campaigns.find(c => String(c._id) === String(id));
       if (!camp) return res.status(404).json({ success: false, message: 'Campaign not found' });
 
-      // Check for open Critical issues
-      const criticalCards = store.data.proofCards.filter(p => p.campaign === id && p.severity === 'Critical' && p.status === 'Open');
+      // Check critical issues
+      const criticalCards = store.data.proofCards.filter(p => String(p.campaign) === String(id) && p.severity === 'Critical' && p.status === 'Open');
       if (criticalCards.length > 0 && !req.body.overrideForce) {
         return res.status(400).json({
           success: false,
@@ -390,7 +597,6 @@ export const approveCampaign = async (req, res) => {
         });
       }
 
-      // Issue Trust Receipt
       const randomSuffix = Math.floor(10000 + Math.random() * 90000);
       const receiptId = `TR-${new Date().getFullYear()}-${randomSuffix}`;
       const approvedAt = new Date();
@@ -404,46 +610,13 @@ export const approveCampaign = async (req, res) => {
         truthDnaHash: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
         tamperProofHash: '9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08',
         prevReceiptHash: '0000000000000000000000000000000000000000000000000000000000000000',
-        approvedFactsUsed: store.data.knowledgeBases.slice(0, 4).map(f => ({
-          claimPassportId: f.claimPassportId,
-          title: f.title,
-          sourceDoc: f.sourceDocName,
-          version: f.version,
-        })),
-        kbVersionsSnapshot: 'KB-Global-Release-2026.4',
-        aiModelDetails: {
-          name: 'TRUSTORA Deep Brand Verifier v3.2',
-          provider: 'Deterministic Rules & Local NLP Hybrid',
-          verificationTimestamp: approvedAt,
-        },
-        aiDisclosure: 'AI assisted in anomaly detection and intent preservation. All final approvals and legal validations were reviewed and authorized strictly by human approvers.',
-        privacyMaskingInfo: {
-          maskedEntitiesCount: 4,
-          rulesApplied: ['API_KEY_MASK', 'EMAIL_PII_MASK', 'PHONE_PII_MASK'],
-          anonymizedHash: '7d793037a0760186574b0282f2f435e7',
-        },
-        issuesResolvedSummary: {
-          totalDetected: store.data.proofCards.filter(p => p.campaign === id).length,
-          criticalCount: 0,
-          highCount: 1,
-          mediumCount: 1,
-          acceptedSuggestions: 3,
-          manualEdits: 1,
-          dismissedCount: 0,
-        },
-        reviewerInfo: {
-          name: 'Dhanashri Dilip Bhakare',
-          email: 'reviewer@technova.io',
-          role: 'Lead Brand Reviewer',
-          recommendedAt: new Date(),
-          comment: 'All proof cards resolved with intent preserved.',
-        },
+        approvedFactsUsed: store.data.knowledgeBases.slice(0, 4),
+        aiDisclosure: 'AI assisted in anomaly detection and intent preservation. Final approval authorized strictly by human Manager.',
         approverInfo: {
-          name: req.user.name || 'Shreya Kotalwar',
-          email: req.user.email || 'admin@technova.io',
-          role: req.user.role || 'Brand Manager',
+          name: req.user.name,
+          email: req.user.email,
+          role: req.user.role,
           approvedAt,
-          digitalSignatureHash: '5e884898da28047151d0e56f8dc6292773603d0d6aabbdd62a11ef721d1542d8',
         },
         verificationUrl: `/verify-receipt/${receiptId}`,
         isValid: true,
@@ -454,6 +627,7 @@ export const approveCampaign = async (req, res) => {
       camp.status = 'Approved';
       camp.prePublishGatePassed = true;
       camp.trustReceiptId = receiptId;
+      camp.managerApprover = req.user._id;
       store.save();
 
       return res.json({
@@ -464,7 +638,7 @@ export const approveCampaign = async (req, res) => {
       });
     }
 
-    const campaign = await Campaign.findById(id).populate('reviewer');
+    const campaign = await Campaign.findById(id).populate('assignedReviewer').populate('creator');
     if (!campaign) return res.status(404).json({ success: false, message: 'Campaign not found' });
 
     const criticalProofCards = await ProofCard.find({
@@ -484,7 +658,45 @@ export const approveCampaign = async (req, res) => {
     const receipt = await issueTrustReceipt({
       campaignId: campaign._id,
       approverUser: req.user,
-      reviewerUser: campaign.reviewer || { name: 'Lead Brand Reviewer', email: 'reviewer@technova.io', role: 'Reviewer' }
+      reviewerUser: campaign.assignedReviewer || { name: 'Lead Brand Reviewer', email: 'reviewer@technova.io', role: 'Reviewer' }
+    });
+
+    campaign.status = 'Approved';
+    campaign.prePublishGatePassed = true;
+    campaign.managerApprover = req.user._id;
+    campaign.trustReceiptId = receipt.receiptId;
+    campaign.managerDecision = {
+      decidedBy: req.user._id,
+      decidedAt: new Date(),
+      decision: 'Approved',
+      comment: req.body.comment || 'Campaign fully approved and validated for publication.',
+    };
+    await campaign.save();
+
+    // Notify Creator
+    if (campaign.creator) {
+      await Notification.create({
+        userId: campaign.creator._id || campaign.creator,
+        recipientRole: 'Creator',
+        title: 'Campaign Approved! Trust Receipt Issued',
+        message: `Manager ${req.user.name} gave final approval to "${campaign.name}". Trust Receipt ${receipt.receiptId} is now available.`,
+        type: 'campaign_approved',
+        campaignId: campaign._id.toString(),
+        link: `/dashboard/trust-receipts`,
+      });
+    }
+
+    await logAuditEvent({
+      userId: req.user._id.toString(),
+      userName: req.user.name,
+      userEmail: req.user.email,
+      userRole: req.user.role,
+      category: 'Approval',
+      action: 'CAMPAIGN_APPROVED',
+      entityType: 'Campaign',
+      entityId: campaign._id.toString(),
+      campaignId: campaign._id.toString(),
+      details: `Manager ${req.user.name} gave final approval to campaign "${campaign.name}" v${campaign.currentVersion}. Trust Receipt ${receipt.receiptId} generated.`,
     });
 
     return res.json({
@@ -492,6 +704,162 @@ export const approveCampaign = async (req, res) => {
       message: 'Campaign approved! Pre-Publish Gate passed. Official Trust Receipt issued.',
       campaign,
       trustReceipt: receipt,
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+/**
+ * STEP 3b: Manager Rejects Campaign -> Status: Rejected -> Creator Notified
+ * STRICT AUTHORIZATION: Only Manager or Admin!
+ */
+export const rejectCampaign = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { reason, comment } = req.body;
+
+    if (!['Manager', 'Admin'].includes(req.user.role)) {
+      return res.status(403).json({
+        success: false,
+        message: 'Forbidden: Only an authorized Manager or Admin can reject a campaign.'
+      });
+    }
+
+    if (!isDbConnected()) {
+      const camp = store.data.campaigns.find(c => String(c._id) === String(id));
+      if (!camp) return res.status(404).json({ success: false, message: 'Campaign not found' });
+
+      camp.status = 'Rejected';
+      camp.rejectionReason = reason || comment || 'Brand compliance standards not met.';
+      camp.prePublishGatePassed = false;
+      camp.managerApprover = req.user._id;
+      store.save();
+      return res.json({ success: true, message: 'Campaign rejected.', campaign: camp });
+    }
+
+    const campaign = await Campaign.findById(id).populate('creator');
+    if (!campaign) return res.status(404).json({ success: false, message: 'Campaign not found' });
+
+    campaign.status = 'Rejected';
+    campaign.rejectionReason = reason || comment || 'Brand compliance standards not met.';
+    campaign.prePublishGatePassed = false;
+    campaign.managerApprover = req.user._id;
+    campaign.managerDecision = {
+      decidedBy: req.user._id,
+      decidedAt: new Date(),
+      decision: 'Rejected',
+      reason: campaign.rejectionReason,
+      comment: comment || '',
+    };
+    await campaign.save();
+
+    // Notify Creator
+    if (campaign.creator) {
+      await Notification.create({
+        userId: campaign.creator._id || campaign.creator,
+        recipientRole: 'Creator',
+        title: 'Campaign Rejected by Manager',
+        message: `Manager ${req.user.name} rejected campaign "${campaign.name}". Reason: ${campaign.rejectionReason}`,
+        type: 'campaign_rejected',
+        campaignId: campaign._id.toString(),
+        link: `/dashboard/campaigns/${campaign._id}`,
+      });
+    }
+
+    await logAuditEvent({
+      userId: req.user._id.toString(),
+      userName: req.user.name,
+      userEmail: req.user.email,
+      userRole: req.user.role,
+      category: 'Approval',
+      action: 'CAMPAIGN_REJECTED',
+      entityType: 'Campaign',
+      entityId: campaign._id.toString(),
+      campaignId: campaign._id.toString(),
+      details: `Manager ${req.user.name} rejected campaign "${campaign.name}". Reason: ${campaign.rejectionReason}`,
+    });
+
+    return res.json({ success: true, message: 'Campaign has been rejected.', campaign });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+/**
+ * STEP 4: Creator Resubmits Revised Campaign -> Increments Version -> Status: Pending_Reviewer
+ */
+export const resubmitCampaign = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { changeSummary } = req.body;
+
+    if (!isDbConnected()) {
+      const camp = store.data.campaigns.find(c => String(c._id) === String(id));
+      if (!camp) return res.status(404).json({ success: false, message: 'Campaign not found' });
+
+      camp.currentVersion += 1;
+      camp.status = 'Pending_Reviewer';
+      camp.versions = camp.versions || [];
+      camp.versions.push({
+        versionNumber: camp.currentVersion,
+        createdAt: new Date(),
+        createdBy: req.user.name,
+        changeSummary: changeSummary || `Revision v${camp.currentVersion} created by Creator`,
+        complianceScore: camp.complianceScore,
+      });
+      store.save();
+      return res.json({ success: true, message: `Campaign revised to v${camp.currentVersion} and resubmitted!`, campaign: camp });
+    }
+
+    const campaign = await Campaign.findById(id).populate('assignedReviewer');
+    if (!campaign) return res.status(404).json({ success: false, message: 'Campaign not found' });
+
+    if (req.user.role === 'Creator' && String(campaign.creator) !== String(req.user._id)) {
+      return res.status(403).json({ success: false, message: 'Unauthorized: Only the campaign creator can resubmit.' });
+    }
+
+    campaign.currentVersion += 1;
+    campaign.status = 'Pending_Reviewer';
+    campaign.versions.push({
+      versionNumber: campaign.currentVersion,
+      createdAt: new Date(),
+      createdBy: req.user.name,
+      changeSummary: changeSummary || `Revision v${campaign.currentVersion} submitted addressing feedback`,
+      complianceScore: campaign.complianceScore,
+    });
+    await campaign.save();
+
+    // Notify Reviewer
+    if (campaign.assignedReviewer) {
+      await Notification.create({
+        userId: campaign.assignedReviewer._id || campaign.assignedReviewer,
+        recipientRole: 'Reviewer',
+        title: 'Revised Campaign Resubmitted',
+        message: `Creator ${req.user.name} submitted revision v${campaign.currentVersion} for "${campaign.name}".`,
+        type: 'campaign_submitted',
+        campaignId: campaign._id.toString(),
+        link: `/dashboard/campaigns/${campaign._id}`,
+      });
+    }
+
+    await logAuditEvent({
+      userId: req.user._id.toString(),
+      userName: req.user.name,
+      userEmail: req.user.email,
+      userRole: req.user.role,
+      category: 'Workflow',
+      action: 'CAMPAIGN_RESUBMITTED',
+      entityType: 'Campaign',
+      entityId: campaign._id.toString(),
+      campaignId: campaign._id.toString(),
+      details: `Creator ${req.user.name} resubmitted campaign "${campaign.name}" as revision v${campaign.currentVersion}.`,
+    });
+
+    return res.json({
+      success: true,
+      message: `Campaign revised to v${campaign.currentVersion} and resubmitted for review!`,
+      campaign
     });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });

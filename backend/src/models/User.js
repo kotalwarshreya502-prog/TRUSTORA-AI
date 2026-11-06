@@ -36,7 +36,7 @@ const userSchema = new mongoose.Schema({
   },
   role: {
     type: String,
-    enum: ['Admin', 'Manager', 'Creator', 'Reviewer', 'Approver'],
+    enum: ['Admin', 'Manager', 'Creator', 'Reviewer'],
     default: 'Creator',
   },
   title: {
@@ -50,6 +50,11 @@ const userSchema = new mongoose.Schema({
   avatar: {
     type: String,
     default: '',
+  },
+  status: {
+    type: String,
+    enum: ['Active', 'Pending_Approval', 'Deactivated'],
+    default: 'Active',
   },
   isActive: {
     type: Boolean,
