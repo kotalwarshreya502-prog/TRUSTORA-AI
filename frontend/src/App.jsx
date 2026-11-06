@@ -7,6 +7,7 @@ import ProtectedRoute from './components/ProtectedRoute';
 import RoleBasedRoute from './components/RoleBasedRoute';
 import ErrorBoundary from './components/ErrorBoundary';
 import { AuthProvider, useAuth, getRoleRedirectPath } from './context/AuthContext';
+import { SidebarProvider } from './context/SidebarContext';
 
 // Public Pages
 import LandingPage from './pages/LandingPage';
@@ -61,12 +62,14 @@ const PublicLayout = () => (
 const DashboardLayout = ({ children }) => {
   return (
     <ProtectedRoute>
-      <div className="min-h-screen bg-[#F8F8FA] flex text-[#171717]">
-        <Sidebar />
-        <div className="flex-1 ml-64 min-w-0 bg-[#F8F8FA]">
-          {children || <Outlet />}
+      <SidebarProvider>
+        <div className="min-h-screen bg-[#F8F8FA] flex text-[#171717]">
+          <Sidebar />
+          <div className="flex-1 ml-0 md:ml-64 min-w-0 bg-[#F8F8FA]">
+            {children || <Outlet />}
+          </div>
         </div>
-      </div>
+      </SidebarProvider>
     </ProtectedRoute>
   );
 };

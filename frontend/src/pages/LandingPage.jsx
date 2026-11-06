@@ -22,22 +22,25 @@ import {
   ExternalLink
 } from 'lucide-react';
 import { motion } from 'framer-motion';
-import { useAuth } from '../context/AuthContext';
+import { useAuth, getRoleRedirectPath } from '../context/AuthContext';
 
 export default function LandingPage() {
-  const { isAuthenticated, loadDemoRole } = useAuth();
+  const { isAuthenticated, user, loadDemoRole } = useAuth();
   const navigate = useNavigate();
   const [demoLoading, setDemoLoading] = useState(false);
+  const [loadingRole, setLoadingRole] = useState('');
 
   const handleLaunchDemo = async (role = 'Admin') => {
     try {
       setDemoLoading(true);
-      await loadDemoRole(role);
-      navigate('/dashboard');
+      setLoadingRole(role);
+      const authenticatedUser = await loadDemoRole(role);
+      navigate(getRoleRedirectPath(authenticatedUser?.role || role));
     } catch (err) {
       console.error(err);
     } finally {
       setDemoLoading(false);
+      setLoadingRole('');
     }
   };
 
@@ -85,24 +88,47 @@ export default function LandingPage() {
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.3 }}
-          className="mt-10 flex flex-col sm:flex-row items-center justify-center gap-4"
+          className="mt-10 flex flex-col items-center justify-center space-y-4"
         >
-          <Link
-            to={isAuthenticated ? "/dashboard" : "/register"}
-            className="w-full sm:w-auto px-7 py-3 rounded-xl bg-[#7764B8] hover:bg-[#6653A5] text-white font-semibold text-sm shadow-subtle flex items-center justify-center space-x-2 transition-all"
-          >
-            <span>{isAuthenticated ? "Enter Dashboard" : "Get Started Free"}</span>
-            <ArrowRight className="w-4 h-4" />
-          </Link>
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-4 w-full sm:w-auto">
+            <Link
+              to={isAuthenticated ? getRoleRedirectPath(user?.role) : "/register"}
+              className="w-full sm:w-auto px-7 py-3 rounded-xl bg-[#7764B8] hover:bg-[#6653A5] text-white font-semibold text-sm shadow-subtle flex items-center justify-center space-x-2 transition-all"
+            >
+              <span>{isAuthenticated ? `Enter ${user?.role || ''} Dashboard` : "Get Started Free"}</span>
+              <ArrowRight className="w-4 h-4" />
+            </Link>
 
-          <button
-            onClick={() => handleLaunchDemo('Admin')}
-            disabled={demoLoading}
-            className="w-full sm:w-auto px-7 py-3 rounded-xl bg-white hover:bg-[#F0ECF8] border border-[#E3E3E7] hover:border-[#B8AED4] text-[#171717] font-semibold text-sm shadow-subtle flex items-center justify-center space-x-2 transition-all"
-          >
-            <Sparkles className="w-4 h-4 text-[#7764B8]" />
-            <span>{demoLoading ? 'Launching Demo...' : 'Explore Platform (Demo)'}</span>
-          </button>
+            <button
+              onClick={() => handleLaunchDemo('Admin')}
+              disabled={demoLoading}
+              className="w-full sm:w-auto px-7 py-3 rounded-xl bg-white hover:bg-[#F0ECF8] border border-[#E3E3E7] hover:border-[#B8AED4] text-[#171717] font-semibold text-sm shadow-subtle flex items-center justify-center space-x-2 transition-all"
+            >
+              <Sparkles className="w-4 h-4 text-[#7764B8]" />
+              <span>{demoLoading && loadingRole === 'Admin' ? 'Launching Admin Demo...' : 'Instant Admin Demo'}</span>
+            </button>
+          </div>
+
+          {/* Quick Evaluator Role Portals */}
+          <div className="pt-2 flex flex-wrap items-center justify-center gap-2 text-xs">
+            <span className="text-[#666666] font-medium mr-1">Evaluator 1-Click:</span>
+            {[
+              { role: 'Admin', color: 'text-[#7764B8] border-[#B8AED4]' },
+              { role: 'Manager', color: 'text-[#7764B8] border-[#B8AED4]' },
+              { role: 'Reviewer', color: 'text-[#E6A23C] border-[#FDE1B3]' },
+              { role: 'Creator', color: 'text-[#378748] border-[#C5E4C7]' },
+            ].map((r) => (
+              <button
+                key={r.role}
+                onClick={() => handleLaunchDemo(r.role)}
+                disabled={demoLoading}
+                className={`px-3 py-1 rounded-lg bg-white hover:bg-[#F8F8FA] border text-xs font-semibold shadow-xs transition-all flex items-center space-x-1 ${r.color}`}
+              >
+                <span>{demoLoading && loadingRole === r.role ? 'Loading...' : `${r.role} Dashboard`}</span>
+                <ChevronRight className="w-3 h-3" />
+              </button>
+            ))}
+          </div>
         </motion.div>
 
         {/* Live Product Dashboard Preview (Interactive Graphic) */}

@@ -1,11 +1,13 @@
 import React, { useState, useEffect } from 'react';
-import { Bell, Search, Sparkles, CheckCircle2, ShieldCheck, ExternalLink, AlertTriangle, ScanLine } from 'lucide-react';
+import { Bell, Search, Sparkles, CheckCircle2, ShieldCheck, ExternalLink, AlertTriangle, ScanLine, Menu } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useSidebar } from '../context/SidebarContext';
 import api from '../api/client';
 import { Link } from 'react-router-dom';
 
 export default function Header({ title = 'Brand Governance Dashboard' }) {
   const { user, loadDemoRole } = useAuth();
+  const { toggle } = useSidebar();
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [showNotifications, setShowNotifications] = useState(false);
@@ -44,11 +46,18 @@ export default function Header({ title = 'Brand Governance Dashboard' }) {
   };
 
   return (
-    <header className="h-16 bg-white/95 backdrop-blur-md border-b border-[#E3E3E7] px-6 flex items-center justify-between sticky top-0 z-30">
+    <header className="h-16 bg-white/95 backdrop-blur-md border-b border-[#E3E3E7] px-4 sm:px-6 flex items-center justify-between sticky top-0 z-30">
       
       {/* Title & Organization */}
-      <div className="flex items-center space-x-3">
-        <h1 className="text-base font-bold text-[#171717] tracking-tight">{title}</h1>
+      <div className="flex items-center space-x-2 sm:space-x-3">
+        <button
+          onClick={toggle}
+          className="md:hidden p-2 -ml-2 text-[#666666] hover:text-[#171717] rounded-xl hover:bg-[#F8F8FA] transition-colors"
+          title="Open Menu"
+        >
+          <Menu className="w-5 h-5 text-[#7764B8]" />
+        </button>
+        <h1 className="text-sm sm:text-base font-bold text-[#171717] tracking-tight truncate max-w-[200px] sm:max-w-none">{title}</h1>
         <span className="hidden md:inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#F0ECF8] text-[#7764B8] border border-[#B8AED4]">
           <span className="w-1.5 h-1.5 rounded-full bg-[#7764B8]"></span>
           <span>TechNova Global Workspace</span>

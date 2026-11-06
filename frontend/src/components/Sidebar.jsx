@@ -21,12 +21,15 @@ import {
   UserCheck,
   ShieldAlert,
   Flame,
-  Check
+  Check,
+  X
 } from 'lucide-react';
 import { useAuth, getRoleRedirectPath } from '../context/AuthContext';
+import { useSidebar } from '../context/SidebarContext';
 
 export default function Sidebar() {
   const { user, logout, loadDemoRole } = useAuth();
+  const { isOpen, close } = useSidebar();
   const navigate = useNavigate();
 
   // 1. ADMIN EXCLUSIVE NAVIGATION
@@ -119,25 +122,46 @@ export default function Sidebar() {
   };
 
   return (
-    <aside className="w-64 bg-white border-r border-[#E3E3E7] flex flex-col h-screen fixed left-0 top-0 z-40 select-none shadow-subtle">
-      
-      {/* Brand Header */}
-      <div className="p-4 border-b border-[#E3E3E7] flex items-center justify-between">
-        <Link to="/" className="flex items-center space-x-2.5">
-          <div className="w-8 h-8 rounded-xl bg-[#F0ECF8] border border-[#B8AED4] flex items-center justify-center shadow-xs">
-            <ShieldCheck className="w-5 h-5 text-[#7764B8]" />
-          </div>
-          <div>
-            <span className="text-base font-bold text-[#171717] font-mono tracking-tight">
-              TRUSTORA<span className="text-[#7764B8]">.AI</span>
+    <>
+      {/* Mobile Drawer Backdrop */}
+      {isOpen && (
+        <div
+          onClick={close}
+          className="fixed inset-0 z-40 bg-black/40 backdrop-blur-xs md:hidden"
+        />
+      )}
+
+      <aside
+        className={`w-64 bg-white border-r border-[#E3E3E7] flex flex-col h-screen fixed left-0 top-0 z-50 select-none shadow-subtle transition-transform duration-200 ${
+          isOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'
+        }`}
+      >
+        {/* Brand Header */}
+        <div className="p-4 border-b border-[#E3E3E7] flex items-center justify-between">
+          <Link to="/" onClick={close} className="flex items-center space-x-2.5">
+            <div className="w-8 h-8 rounded-xl bg-[#F0ECF8] border border-[#B8AED4] flex items-center justify-center shadow-xs">
+              <ShieldCheck className="w-5 h-5 text-[#7764B8]" />
+            </div>
+            <div>
+              <span className="text-base font-bold text-[#171717] font-mono tracking-tight">
+                TRUSTORA<span className="text-[#7764B8]">.AI</span>
+              </span>
+              <p className="text-[10px] text-[#666666] leading-none">Brand Content Verifier</p>
+            </div>
+          </Link>
+          <div className="flex items-center space-x-1">
+            <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[#E1F0E2] text-[#378748] border border-[#C5E4C7] font-bold">
+              v3.2
             </span>
-            <p className="text-[10px] text-[#666666] leading-none">Brand Content Verifier</p>
+            <button
+              onClick={close}
+              className="md:hidden p-1 rounded-lg text-[#666666] hover:text-[#171717] hover:bg-[#F8F8FA]"
+              title="Close navigation"
+            >
+              <X className="w-4 h-4" />
+            </button>
           </div>
-        </Link>
-        <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[#E1F0E2] text-[#378748] border border-[#C5E4C7] font-bold">
-          v3.2
-        </span>
-      </div>
+        </div>
 
       {/* Role Context Bar */}
       <div className="px-4 py-2.5 bg-[#F8F8FA] border-b border-[#E3E3E7] flex items-center justify-between">
@@ -159,6 +183,7 @@ export default function Sidebar() {
             <NavLink
               key={item.to}
               to={item.to}
+              onClick={close}
               className={({ isActive }) =>
                 `flex items-center space-x-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
                   isActive
@@ -231,6 +256,7 @@ export default function Sidebar() {
         </div>
       </div>
 
-    </aside>
+      </aside>
+    </>
   );
 }

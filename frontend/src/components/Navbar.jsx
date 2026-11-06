@@ -13,7 +13,7 @@ export default function Navbar() {
     try {
       setDemoLoading(true);
       const authenticatedUser = await loadDemoRole(role);
-      navigate(getRoleRedirectPath(role));
+      navigate(getRoleRedirectPath(authenticatedUser?.role || role));
     } catch (err) {
       console.error(err);
     } finally {
@@ -81,7 +81,7 @@ export default function Navbar() {
                   <span>New Scan</span>
                 </Link>
                 <Link
-                  to="/dashboard"
+                  to={getRoleRedirectPath(user?.role)}
                   className="px-4 py-2 rounded-xl bg-[#7764B8] hover:bg-[#6653A5] text-white text-xs font-semibold shadow-subtle flex items-center space-x-1.5 transition-all"
                 >
                   <span>Dashboard</span>

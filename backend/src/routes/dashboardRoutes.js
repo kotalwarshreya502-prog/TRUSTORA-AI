@@ -16,3 +16,4 @@ router.get('/creator', protect, authorize('Creator', 'Admin'), getCreatorDashboa
 router.get('/reviewer', protect, authorize('Reviewer', 'Admin'), getReviewerDashboardData);
 
 export default router;
+

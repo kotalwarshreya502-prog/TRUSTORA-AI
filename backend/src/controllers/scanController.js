@@ -185,6 +185,17 @@ const runBackgroundAnalysis = async (scanId, websiteUrl, companyName, posterUrl,
 
     console.log(`[BackgroundAnalysis] ✅ Scan ${scanId} complete. Status: ${finalStatus}`);
 
+    logAuditEvent({
+      userId: 'SYSTEM',
+      userName: 'TRUSTORA AI Engine',
+      userRole: 'System',
+      category: 'SCAN',
+      action: 'SCAN_ANALYSIS_COMPLETED',
+      entityType: 'ComplianceScan',
+      entityId: scanId,
+      details: `Analysis complete for ${companyName}. Score: ${complianceScore}%. ${comparisonResults.proofCards?.length || 0} Proof Cards generated.`,
+    }).catch(e => console.error('[AuditLog]', e.message));
+
   } catch (fatalErr) {
     console.error(`[BackgroundAnalysis] ❌ Fatal error for ${scanId}:`, fatalErr.message);
     await updateScan({
@@ -311,6 +322,7 @@ export const submitComplianceScan = async (req, res) => {
         userId: submitterId ? submitterId.toString() : 'guest',
         userName: submitterName,
         userRole: submitterRole,
+        category: 'SCAN',
         action: 'SCAN_SUBMITTED',
         entityType: 'ComplianceScan',
         entityId: scanId,
@@ -665,6 +677,7 @@ export const makeAdminDecision = async (req, res) => {
       userId: req.user ? req.user._id.toString() : 'guest',
       userName: deciderName,
       userRole: deciderRole,
+      category: 'APPROVAL',
       action: `ADMIN_DECISION_${decision.toUpperCase()}`,
       entityType: 'ComplianceScan',
       entityId: scan._id.toString(),

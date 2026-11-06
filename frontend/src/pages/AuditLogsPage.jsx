@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { History, Search, Filter, ShieldCheck, Lock, Clock, UserCheck, Terminal, Download, Shield } from 'lucide-react';
+import { History, Search, Filter, ShieldCheck, Lock, Clock, UserCheck, Terminal, Download, Shield, RefreshCw, CheckCircle2 } from 'lucide-react';
 import Header from '../components/Header';
 import api from '../api/client';
 import { useAuth } from '../context/AuthContext';
@@ -10,6 +10,8 @@ export default function AuditLogsPage() {
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('ALL');
+  const [chainStatus, setChainStatus] = useState(null);
+  const [verifyingChain, setVerifyingChain] = useState(false);
 
   useEffect(() => {
     fetchLogs();
@@ -19,7 +21,7 @@ export default function AuditLogsPage() {
     try {
       setLoading(true);
       const res = await api.get('/audit-logs');
-      if (res.data.success) {
+      if (res.data?.success) {
         setLogs(res.data.logs || []);
       }
     } catch (err) {
@@ -27,6 +29,42 @@ export default function AuditLogsPage() {
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleVerifyChain = async () => {
+    try {
+      setVerifyingChain(true);
+      const res = await api.get('/audit-logs/verify-chain');
+      if (res.data?.success) {
+        setChainStatus(res.data);
+      }
+    } catch (err) {
+      console.warn('Chain verification error:', err.message);
+    } finally {
+      setVerifyingChain(false);
+    }
+  };
+
+  const exportCSV = () => {
+    if (!logs.length) return;
+    const headers = ['Timestamp', 'Actor', 'Role', 'Category', 'Action', 'Details', 'ProofHash'];
+    const rows = filteredLogs.map((l) => [
+      `"${l.createdAt || l.timestamp || ''}"`,
+      `"${l.userName || l.performedBy || 'System'}"`,
+      `"${l.userRole || l.role || ''}"`,
+      `"${l.category || 'General'}"`,
+      `"${l.action || ''}"`,
+      `"${(l.details || l.note || '').replace(/"/g, '""')}"`,
+      `"${l.tamperHash || l.proofHash || ''}"`,
+    ]);
+    const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map((e) => e.join(','))].join('\n');
+    const encodedUri = encodeURI(csvContent);
+    const link = document.createElement('a');
+    link.setAttribute('href', encodedUri);
+    link.setAttribute('download', `TRUSTORA_Audit_Ledger_${Date.now()}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
   };
 
   const filteredLogs = logs.filter((log) => {
@@ -38,9 +76,12 @@ export default function AuditLogsPage() {
       (log.userEmail || '').toLowerCase().includes(q) ||
       (log.details || log.note || '').toLowerCase().includes(q);
 
+    const logCat = (log.category || 'GENERAL').toUpperCase();
     const matchesCategory =
       categoryFilter === 'ALL' ||
-      (log.category || 'General').toUpperCase() === categoryFilter.toUpperCase();
+      logCat.includes(categoryFilter.toUpperCase()) ||
+      (categoryFilter === 'CAMPAIGN' && logCat.includes('CAMPAIGN')) ||
+      (categoryFilter === 'SCAN' && (logCat.includes('SCAN') || (log.action || '').includes('SCAN')));
 
     return matchesSearch && matchesCategory;
   });
@@ -64,20 +105,62 @@ export default function AuditLogsPage() {
     <div className="flex-1 pb-16 bg-[#F8F8FA]">
       <Header title="Immutable Audit Trail" />
 
-      <main className="max-w-7xl mx-auto px-6 pt-8 space-y-6">
-        
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 pt-8 space-y-6">
         {/* Banner */}
-        <div className="p-6 rounded-2xl bg-white border border-[#E3E3E7] shadow-card space-y-2">
-          <div className="flex items-center space-x-2">
-            <History className="w-5 h-5 text-[#7764B8]" />
-            <h2 className="text-xl font-bold text-[#171717]">Immutable Governance Audit Ledger</h2>
-            <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-[#E1F0E2] text-[#378748] border border-[#C5E4C7] font-bold">
-              SHA-256 Tamper-Chained
-            </span>
+        <div className="p-6 rounded-2xl bg-white border border-[#E3E3E7] shadow-card space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center space-x-2">
+              <History className="w-5 h-5 text-[#7764B8]" />
+              <h2 className="text-xl font-bold text-[#171717]">Immutable Governance Audit Ledger</h2>
+              <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-[#E1F0E2] text-[#378748] border border-[#C5E4C7] font-bold">
+                SHA-256 Tamper-Chained
+              </span>
+            </div>
+
+            <div className="flex items-center space-x-2">
+              <button
+                onClick={handleVerifyChain}
+                disabled={verifyingChain}
+                className="px-3 py-1.5 rounded-xl bg-[#F0ECF8] hover:bg-[#E2DCF3] border border-[#B8AED4] text-[#7764B8] text-xs font-semibold flex items-center space-x-1.5 transition-all shadow-xs"
+              >
+                <ShieldCheck className="w-3.5 h-3.5 text-[#7764B8]" />
+                <span>{verifyingChain ? 'Verifying Hashes...' : 'Verify Hash Chain'}</span>
+              </button>
+
+              <button
+                onClick={exportCSV}
+                className="px-3 py-1.5 rounded-xl bg-white hover:bg-[#F8F8FA] border border-[#E3E3E7] text-[#171717] text-xs font-semibold flex items-center space-x-1.5 transition-all shadow-xs"
+              >
+                <Download className="w-3.5 h-3.5 text-[#666666]" />
+                <span>Export CSV</span>
+              </button>
+
+              <button
+                onClick={fetchLogs}
+                disabled={loading}
+                className="p-1.5 rounded-xl bg-white hover:bg-[#F8F8FA] border border-[#E3E3E7] text-[#666666] transition-colors"
+                title="Refresh logs"
+              >
+                <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin text-[#7764B8]' : ''}`} />
+              </button>
+            </div>
           </div>
+
           <p className="text-xs text-[#666666] leading-relaxed max-w-3xl">
             Every user action, status transition, proof verification, guideline amendment, and manager sign-off is permanently recorded with verified user identity, category classification, and cryptographic proof hashes.
           </p>
+
+          {chainStatus && (
+            <div className="p-3 rounded-xl bg-[#E1F0E2]/80 border border-[#C5E4C7] flex items-center justify-between text-xs text-[#378748]">
+              <div className="flex items-center space-x-2">
+                <CheckCircle2 className="w-4 h-4 flex-shrink-0" />
+                <span className="font-semibold">{chainStatus.message}</span>
+              </div>
+              <span className="text-[10px] font-mono text-[#666666]">
+                Checked {chainStatus.totalChecked || logs.length} events
+              </span>
+            </div>
+          )}
         </div>
 
         {/* Filter & Search Bar */}
@@ -93,15 +176,15 @@ export default function AuditLogsPage() {
             />
           </div>
 
-          <div className="flex items-center space-x-2 self-start sm:self-auto overflow-x-auto pb-1 sm:pb-0">
-            <span className="text-xs text-[#666666] font-semibold">Category:</span>
-            {['ALL', 'CAMPAIGN', 'PROOF_CARD', 'INTENT_LOCK', 'KNOWLEDGE_BASE', 'TEAM'].map((cat) => (
+          <div className="flex items-center space-x-1.5 self-start sm:self-auto overflow-x-auto pb-1 sm:pb-0 max-w-full">
+            <span className="text-xs text-[#666666] font-semibold pr-1">Category:</span>
+            {['ALL', 'CAMPAIGN', 'SCAN', 'PROOF_CARD', 'APPROVAL', 'INTENT_LOCK', 'KNOWLEDGE_BASE', 'AUTH', 'TEAM'].map((cat) => (
               <button
                 key={cat}
                 onClick={() => setCategoryFilter(cat)}
-                className={`px-3 py-1.5 rounded-lg text-[11px] font-semibold transition-all whitespace-nowrap ${
+                className={`px-2.5 py-1.5 rounded-lg text-[10px] font-semibold transition-all whitespace-nowrap ${
                   categoryFilter === cat
-                    ? 'bg-[#7764B8] text-white shadow-xs'
+                    ? 'bg-[#7764B8] text-white shadow-xs font-bold'
                     : 'bg-white border border-[#E3E3E7] text-[#666666] hover:text-[#171717]'
                 }`}
               >
@@ -130,7 +213,17 @@ export default function AuditLogsPage() {
                 {filteredLogs.length === 0 ? (
                   <tr>
                     <td colSpan={7} className="py-12 text-center text-[#666666] text-xs">
-                      {loading ? 'Loading audit trail...' : 'No audit records match the current filter.'}
+                      {loading ? (
+                        <div className="flex flex-col items-center space-y-2">
+                          <div className="w-6 h-6 border-2 border-[#7764B8] border-t-transparent rounded-full animate-spin"></div>
+                          <span>Loading audit trail...</span>
+                        </div>
+                      ) : (
+                        <div className="space-y-1">
+                          <p className="font-semibold text-[#171717]">No audit records match the current filter.</p>
+                          <p className="text-[11px] text-[#999999]">Try switching category to "ALL" or perform an action to generate audit events.</p>
+                        </div>
+                      )}
                     </td>
                   </tr>
                 ) : (
@@ -143,9 +236,7 @@ export default function AuditLogsPage() {
                         <div className="font-semibold text-[#171717]">{log.userName || log.performedBy || 'System'}</div>
                         {log.userEmail && <div className="text-[10px] text-[#999999]">{log.userEmail}</div>}
                       </td>
-                      <td className="py-3 px-4">
-                        {getRoleBadge(log.userRole || log.role)}
-                      </td>
+                      <td className="py-3 px-4">{getRoleBadge(log.userRole || log.role)}</td>
                       <td className="py-3 px-4">
                         <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-[#F8F8FA] border border-[#E3E3E7] text-[#666666]">
                           {log.category || 'GENERAL'}
@@ -161,11 +252,11 @@ export default function AuditLogsPage() {
                       </td>
                       <td className="py-3 px-4 font-mono text-[10px] text-[#666666] truncate max-w-[120px]">
                         {log.proofHash || log.tamperHash ? (
-                          <span className="text-[#378748] font-bold">
+                          <span className="text-[#378748] font-bold" title={log.proofHash || log.tamperHash}>
                             {(log.proofHash || log.tamperHash).slice(0, 14)}...
                           </span>
                         ) : (
-                          'Verified'
+                          <span className="text-[#378748] font-semibold">Verified</span>
                         )}
                       </td>
                     </tr>
@@ -175,7 +266,6 @@ export default function AuditLogsPage() {
             </table>
           </div>
         </div>
-
       </main>
     </div>
   );

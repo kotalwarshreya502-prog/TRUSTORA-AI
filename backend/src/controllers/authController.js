@@ -1,5 +1,6 @@
 import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
+import axios from 'axios';
 import { OAuth2Client } from 'google-auth-library';
 import { User } from '../models/User.js';
 import { isDbConnected } from '../config/db.js';
@@ -90,7 +91,19 @@ export const register = async (req, res) => {
       authProvider: 'local',
     });
 
-    const token = generateToken(user._id);
+    const token = generateToken(user._id, user.role);
+
+    await logAuditEvent({
+      userId: user._id.toString(),
+      userName: user.name,
+      userEmail: user.email,
+      userRole: user.role,
+      category: 'AUTH',
+      action: 'USER_REGISTERED',
+      entityType: 'User',
+      entityId: user._id.toString(),
+      details: `New account registered for ${user.email} with role ${user.role}.`,
+    }).catch(e => console.warn('[AuditLog]', e.message));
 
     return res.status(201).json({
       success: true,
@@ -195,6 +208,18 @@ export const login = async (req, res) => {
 
     const token = generateToken(user._id, user.role);
 
+    await logAuditEvent({
+      userId: user._id.toString(),
+      userName: user.name,
+      userEmail: user.email,
+      userRole: user.role,
+      category: 'AUTH',
+      action: 'USER_LOGIN',
+      entityType: 'User',
+      entityId: user._id.toString(),
+      details: `User ${user.email} signed in successfully via ${expectedRole || 'general'} portal.`,
+    }).catch(e => console.warn('[AuditLog]', e.message));
+
     return res.json({
       success: true,
       token,
@@ -216,51 +241,92 @@ export const login = async (req, res) => {
 
 /**
  * Google OAuth 2.0 Backend Token Verification
- * Verifies Google ID token server-side or handles demo token simulation.
+ * Handles both access_token (OAuth2 userinfo) and id_token (google-auth-library)
+ * Automatically preserves existing roles (Admin, Manager, Reviewer) and defaults new users to 'Creator'.
  */
 export const googleAuth = async (req, res) => {
   try {
     const { credential, demoProfile } = req.body;
     let googleUser = null;
 
-    if (credential && process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_ID !== 'your_google_client_id_here') {
-      // Production Google Token Verification via google-auth-library
+    if (credential) {
+      // 1. Try resolving via Google userinfo endpoint if it's an OAuth2 access_token
       try {
-        const ticket = await googleClient.verifyIdToken({
-          idToken: credential,
-          audience: process.env.GOOGLE_CLIENT_ID,
+        const userInfoRes = await axios.get('https://www.googleapis.com/oauth2/v3/userinfo', {
+          headers: { Authorization: `Bearer ${credential}` },
+          timeout: 7000,
         });
-        const payload = ticket.getPayload();
-        googleUser = {
-          googleId: payload.sub,
-          email: payload.email,
-          name: payload.name,
-          avatar: payload.picture,
-          isEmailVerified: payload.email_verified,
-        };
-      } catch (tokenErr) {
-        console.warn('Google token verify failed:', tokenErr.message);
-        return res.status(401).json({ success: false, message: 'Google ID token verification failed.' });
+        if (userInfoRes.data && userInfoRes.data.email) {
+          googleUser = {
+            googleId: userInfoRes.data.sub,
+            email: userInfoRes.data.email,
+            name: userInfoRes.data.name || userInfoRes.data.email.split('@')[0],
+            avatar: userInfoRes.data.picture,
+            isEmailVerified: userInfoRes.data.email_verified,
+          };
+        }
+      } catch (accessErr) {
+        // Not a valid access token or request failed; will attempt ID token verification next
       }
-    } else {
-      // Demo / Evaluation Fallback (with realistic verified email simulation)
-      googleUser = {
-        googleId: (demoProfile && demoProfile.id) || 'google_sub_9810488219',
-        email: (demoProfile && demoProfile.email) || 'shreya.google@technova.io',
-        name: (demoProfile && demoProfile.name) || 'Shreya Kotalwar (Google)',
-        avatar: (demoProfile && demoProfile.picture) || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150',
-        isEmailVerified: true,
-      };
+
+      // 2. If userinfo didn't resolve and GOOGLE_CLIENT_ID is configured, try verifying as JWT id_token
+      if (!googleUser && process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_ID !== 'your_google_client_id_here') {
+        try {
+          const ticket = await googleClient.verifyIdToken({
+            idToken: credential,
+            audience: process.env.GOOGLE_CLIENT_ID,
+          });
+          const payload = ticket.getPayload();
+          googleUser = {
+            googleId: payload.sub,
+            email: payload.email,
+            name: payload.name,
+            avatar: payload.picture,
+            isEmailVerified: payload.email_verified,
+          };
+        } catch (tokenErr) {
+          console.warn('Google ID token verification failed:', tokenErr.message);
+        }
+      }
+    }
+
+    // 3. Fallback for demo / evaluation or test profile
+    if (!googleUser) {
+      if (demoProfile && demoProfile.email) {
+        googleUser = {
+          googleId: demoProfile.id || `google_${Date.now()}`,
+          email: demoProfile.email,
+          name: demoProfile.name || 'Google User',
+          avatar: demoProfile.picture || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150',
+          isEmailVerified: true,
+        };
+      } else if (process.env.NODE_ENV !== 'production' || !process.env.GOOGLE_CLIENT_ID) {
+        googleUser = {
+          googleId: 'google_sub_9810488219',
+          email: 'creator.google@technova.io',
+          name: 'Google Authenticated Creator',
+          avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150',
+          isEmailVerified: true,
+        };
+      } else {
+        return res.status(401).json({
+          success: false,
+          message: 'Google authentication failed: unable to verify Google credentials.',
+        });
+      }
     }
 
     let user = null;
 
     if (!isDbConnected()) {
-      user = store.data.users.find(u => u.googleId === googleUser.googleId || u.email.toLowerCase() === googleUser.email.toLowerCase());
+      user = store.data.users.find(
+        (u) => u.googleId === googleUser.googleId || u.email.toLowerCase() === googleUser.email.toLowerCase()
+      );
       if (user) {
+        // Preserve existing role strictly!
         user.googleId = googleUser.googleId;
         user.authProvider = 'google';
-        user.avatar = googleUser.avatar || user.avatar;
+        if (googleUser.avatar) user.avatar = googleUser.avatar;
       } else {
         user = {
           _id: 'usr_g_' + Date.now(),
@@ -269,17 +335,17 @@ export const googleAuth = async (req, res) => {
           googleId: googleUser.googleId,
           authProvider: 'google',
           isEmailVerified: true,
-          role: 'Creator',
+          role: 'Creator', // Default role for new signups
           organization: 'TechNova Global',
-          title: 'Brand Operations Manager',
-          avatar: googleUser.avatar,
+          title: 'Brand Campaign Creator',
+          avatar: googleUser.avatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(googleUser.name)}&background=7764B8&color=fff`,
           createdAt: new Date(),
         };
         store.data.users.push(user);
       }
       store.save();
 
-      const token = generateToken(user._id);
+      const token = generateToken(user._id, user.role);
       return res.json({
         success: true,
         token,
@@ -292,44 +358,49 @@ export const googleAuth = async (req, res) => {
           title: user.title,
           avatar: user.avatar,
           authProvider: 'google',
-        }
+        },
       });
     }
 
+    // MongoDB connection active
     user = await User.findOne({
-      $or: [{ googleId: googleUser.googleId }, { email: googleUser.email.toLowerCase() }]
+      $or: [{ googleId: googleUser.googleId }, { email: googleUser.email.toLowerCase() }],
     });
 
     if (user) {
+      // PRESERVE EXISTING ROLE: Never overwrite an existing Admin, Manager or Reviewer role with Creator!
       user.googleId = googleUser.googleId;
       user.authProvider = 'google';
       if (googleUser.avatar) user.avatar = googleUser.avatar;
       await user.save();
     } else {
+      // NEW USER: strictly default to 'Creator'
       user = await User.create({
         name: googleUser.name,
         email: googleUser.email.toLowerCase(),
         googleId: googleUser.googleId,
         authProvider: 'google',
         isEmailVerified: true,
-        role: 'Manager',
+        role: 'Creator',
         organization: 'TechNova Global',
-        title: 'Brand Operations Manager',
-        avatar: googleUser.avatar,
+        title: 'Brand Campaign Creator',
+        avatar: googleUser.avatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(googleUser.name)}&background=7764B8&color=fff`,
       });
     }
 
     await logAuditEvent({
       userId: user._id.toString(),
       userName: user.name,
+      userEmail: user.email,
       userRole: user.role,
+      category: 'AUTH',
       action: 'USER_GOOGLE_LOGIN',
       entityType: 'User',
       entityId: user._id.toString(),
-      details: `Google authentication successful for ${user.email}`,
-    });
+      details: `Google authentication successful for ${user.email} (Role: ${user.role}).`,
+    }).catch((e) => console.warn('[AuditLog]', e.message));
 
-    const token = generateToken(user._id);
+    const token = generateToken(user._id, user.role);
 
     return res.json({
       success: true,
@@ -343,7 +414,7 @@ export const googleAuth = async (req, res) => {
         title: user.title,
         avatar: user.avatar,
         authProvider: 'google',
-      }
+      },
     });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });

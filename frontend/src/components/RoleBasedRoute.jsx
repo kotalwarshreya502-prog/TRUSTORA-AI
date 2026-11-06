@@ -61,3 +61,4 @@ export default function RoleBasedRoute({ children, allowedRoles }) {
 
   return children;
 }
+
