@@ -6,6 +6,7 @@ import {
   addAsset,
   runAiReview,
   submitCampaign,
+  adminApproveCampaign,
   requestChanges,
   forwardToManager,
   resubmitCampaign,
@@ -23,8 +24,9 @@ router.get('/:id', protect, getCampaignById);
 router.post('/:id/assets', protect, upload.single('file'), addAsset);
 router.post('/:id/run-ai-review', protect, runAiReview);
 
-// Four-Role Workflow: Creator -> Reviewer -> Manager -> Final Decision
+// Four-Role Workflow: Creator -> Admin Gate -> Reviewer -> Manager -> Final Decision
 router.post('/:id/submit', protect, submitCampaign);
+router.post('/:id/admin-approve', protect, authorize('Admin'), adminApproveCampaign);
 router.post('/:id/request-changes', protect, authorize('Reviewer', 'Manager', 'Admin'), requestChanges);
 router.post('/:id/forward-to-manager', protect, authorize('Reviewer', 'Admin'), forwardToManager);
 router.post('/:id/recommend', protect, authorize('Reviewer', 'Admin'), forwardToManager); // alias

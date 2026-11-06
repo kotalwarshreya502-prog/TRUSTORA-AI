@@ -4,8 +4,9 @@ import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import Sidebar from './components/Sidebar';
 import ProtectedRoute from './components/ProtectedRoute';
+import RoleBasedRoute from './components/RoleBasedRoute';
 import ErrorBoundary from './components/ErrorBoundary';
-import { AuthProvider, useAuth } from './context/AuthContext';
+import { AuthProvider, useAuth, getRoleRedirectPath } from './context/AuthContext';
 
 // Public Pages
 import LandingPage from './pages/LandingPage';
@@ -21,7 +22,13 @@ import ForgotPasswordPage from './pages/ForgotPasswordPage';
 import ResetPasswordPage from './pages/ResetPasswordPage';
 import VerifyReceiptPage from './pages/VerifyReceiptPage';
 
-// Compliance & Dashboard Pages
+// Four Distinct Role Dashboards
+import AdminDashboard from './pages/AdminDashboard';
+import ManagerDashboard from './pages/ManagerDashboard';
+import CreatorDashboard from './pages/CreatorDashboard';
+import ReviewerDashboard from './pages/ReviewerDashboard';
+
+// Compliance & Governance Modules
 import OverviewPage from './pages/OverviewPage';
 import NewComplianceScanPage from './pages/NewComplianceScanPage';
 import ScansListPage from './pages/ScansListPage';
@@ -50,18 +57,34 @@ const PublicLayout = () => (
   </div>
 );
 
-// Protected Dashboard Layout
-const DashboardLayout = () => {
+// Protected Dashboard Layout with Role-Aware Sidebar
+const DashboardLayout = ({ children }) => {
   return (
     <ProtectedRoute>
       <div className="min-h-screen bg-[#F8F8FA] flex text-[#171717]">
         <Sidebar />
         <div className="flex-1 ml-64 min-w-0 bg-[#F8F8FA]">
-          <Outlet />
+          {children || <Outlet />}
         </div>
       </div>
     </ProtectedRoute>
   );
+};
+
+// Automatic Dashboard Redirect Helper
+const DashboardRedirect = () => {
+  const { user, isAuthenticated, loading } = useAuth();
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-[#F8F8FA] flex items-center justify-center text-[#7764B8] text-sm font-medium">
+        Loading designated role workspace...
+      </div>
+    );
+  }
+  if (!isAuthenticated) {
+    return <Navigate to="/login" replace />;
+  }
+  return <Navigate to={getRoleRedirectPath(user?.role)} replace />;
 };
 
 export default function App() {
@@ -69,53 +92,125 @@ export default function App() {
     <ErrorBoundary>
       <AuthProvider>
         <Routes>
-        {/* Public Routes */}
-        <Route element={<PublicLayout />}>
-          <Route path="/" element={<LandingPage />} />
-          <Route path="/features" element={<FeaturesPage />} />
-          <Route path="/how-it-works" element={<HowItWorksPage />} />
-          <Route path="/solutions" element={<SolutionsPage />} />
-          <Route path="/pricing" element={<PricingPage />} />
-          <Route path="/about" element={<AboutPage />} />
-          <Route path="/contact" element={<ContactPage />} />
-          <Route path="/login" element={<LoginPage />} />
-          <Route path="/register" element={<RegisterPage />} />
-          <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-          <Route path="/reset-password" element={<ResetPasswordPage />} />
-          <Route path="/verify-receipt" element={<VerifyReceiptPage />} />
-          <Route path="/verify-receipt/:receiptId" element={<VerifyReceiptPage />} />
-        </Route>
+          {/* Public Website Routes */}
+          <Route element={<PublicLayout />}>
+            <Route path="/" element={<LandingPage />} />
+            <Route path="/features" element={<FeaturesPage />} />
+            <Route path="/how-it-works" element={<HowItWorksPage />} />
+            <Route path="/solutions" element={<SolutionsPage />} />
+            <Route path="/pricing" element={<PricingPage />} />
+            <Route path="/about" element={<AboutPage />} />
+            <Route path="/contact" element={<ContactPage />} />
+            
+            {/* General Login & 4 Dedicated Role Portals */}
+            <Route path="/login" element={<LoginPage />} />
+            <Route path="/admin/login" element={<LoginPage portalRole="Admin" />} />
+            <Route path="/manager/login" element={<LoginPage portalRole="Manager" />} />
+            <Route path="/creator/login" element={<LoginPage portalRole="Creator" />} />
+            <Route path="/reviewer/login" element={<LoginPage portalRole="Reviewer" />} />
+            
+            <Route path="/register" element={<RegisterPage />} />
+            <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+            <Route path="/reset-password" element={<ResetPasswordPage />} />
+            <Route path="/verify-receipt" element={<VerifyReceiptPage />} />
+            <Route path="/verify-receipt/:receiptId" element={<VerifyReceiptPage />} />
+          </Route>
 
-        {/* Protected Dashboard Routes */}
-        <Route path="/dashboard" element={<DashboardLayout />}>
-          <Route index element={<OverviewPage />} />
-          
-          {/* Core Feature: Website & Poster Compliance Analysis */}
-          <Route path="scan/new" element={<NewComplianceScanPage />} />
-          <Route path="scans" element={<ScansListPage />} />
-          <Route path="scans/:scanId" element={<AnalysisResultsPage />} />
-          <Route path="scan/:scanId/results" element={<AnalysisResultsPage />} />
-          <Route path="scans/:scanId/results" element={<AnalysisResultsPage />} />
+          {/* 1. ADMIN EXCLUSIVE DASHBOARD ROUTE */}
+          <Route
+            path="/admin/dashboard"
+            element={
+              <RoleBasedRoute allowedRoles={['Admin']}>
+                <DashboardLayout>
+                  <AdminDashboard />
+                </DashboardLayout>
+              </RoleBasedRoute>
+            }
+          />
 
-          {/* Campaign & Knowledge Governance Modules */}
-          <Route path="campaigns" element={<CampaignsPage />} />
-          <Route path="campaigns/new" element={<NewComplianceScanPage />} />
-          <Route path="campaigns/:id" element={<CampaignDetailPage />} />
-          <Route path="knowledge-base" element={<KnowledgeBasePage />} />
-          <Route path="proof-cards" element={<ProofCardsPage />} />
-          <Route path="intent-lock" element={<IntentLockPage />} />
-          <Route path="approvals" element={<ApprovalsPage />} />
-          <Route path="insights" element={<InsightsPage />} />
-          <Route path="trust-receipts" element={<TrustReceiptsPage />} />
-          <Route path="audit-logs" element={<AuditLogsPage />} />
-          <Route path="team" element={<TeamPage />} />
-          <Route path="settings" element={<SettingsPage />} />
-        </Route>
+          {/* 2. MANAGER EXCLUSIVE DASHBOARD ROUTE */}
+          <Route
+            path="/manager/dashboard"
+            element={
+              <RoleBasedRoute allowedRoles={['Manager']}>
+                <DashboardLayout>
+                  <ManagerDashboard />
+                </DashboardLayout>
+              </RoleBasedRoute>
+            }
+          />
 
-        {/* Fallback */}
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
-    </AuthProvider>
-  </ErrorBoundary>
+          {/* 3. CREATOR EXCLUSIVE DASHBOARD ROUTE */}
+          <Route
+            path="/creator/dashboard"
+            element={
+              <RoleBasedRoute allowedRoles={['Creator']}>
+                <DashboardLayout>
+                  <CreatorDashboard />
+                </DashboardLayout>
+              </RoleBasedRoute>
+            }
+          />
+
+          {/* 4. REVIEWER EXCLUSIVE DASHBOARD ROUTE */}
+          <Route
+            path="/reviewer/dashboard"
+            element={
+              <RoleBasedRoute allowedRoles={['Reviewer']}>
+                <DashboardLayout>
+                  <ReviewerDashboard />
+                </DashboardLayout>
+              </RoleBasedRoute>
+            }
+          />
+
+          {/* SMART REDIRECT FOR /dashboard -> Maps automatically to /<role>/dashboard */}
+          <Route path="/dashboard" element={<DashboardRedirect />} />
+
+          {/* Nested Governance Features Workspace (Accessible under Role-Guards) */}
+          <Route path="/dashboard" element={<DashboardLayout />}>
+            <Route path="scan/new" element={<NewComplianceScanPage />} />
+            <Route path="scans" element={<ScansListPage />} />
+            <Route path="scans/:scanId" element={<AnalysisResultsPage />} />
+            <Route path="scan/:scanId/results" element={<AnalysisResultsPage />} />
+            <Route path="campaigns" element={<CampaignsPage />} />
+            <Route path="campaigns/new" element={<NewComplianceScanPage />} />
+            <Route path="campaigns/:id" element={<CampaignDetailPage />} />
+            
+            {/* Knowledge Base (Manager & Admin Exclusive) */}
+            <Route
+              path="knowledge-base"
+              element={
+                <RoleBasedRoute allowedRoles={['Manager', 'Admin']}>
+                  <KnowledgeBasePage />
+                </RoleBasedRoute>
+              }
+            />
+
+            <Route path="proof-cards" element={<ProofCardsPage />} />
+            <Route path="intent-lock" element={<IntentLockPage />} />
+            <Route path="approvals" element={<ApprovalsPage />} />
+            <Route path="insights" element={<InsightsPage />} />
+            <Route path="trust-receipts" element={<TrustReceiptsPage />} />
+            <Route path="audit-logs" element={<AuditLogsPage />} />
+            
+            {/* Team Management (Admin Exclusive) */}
+            <Route
+              path="team"
+              element={
+                <RoleBasedRoute allowedRoles={['Admin']}>
+                  <TeamPage />
+                </RoleBasedRoute>
+              }
+            />
+
+            <Route path="settings" element={<SettingsPage />} />
+          </Route>
+
+          {/* Catch-all redirect to Landing Page */}
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </AuthProvider>
+    </ErrorBoundary>
   );
 }

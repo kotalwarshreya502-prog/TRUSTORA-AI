@@ -20,6 +20,7 @@ import teamRoutes from './routes/teamRoutes.js';
 import settingsRoutes from './routes/settingsRoutes.js';
 import demoRoutes from './routes/demoRoutes.js';
 import scanRoutes from './routes/scanRoutes.js';
+import dashboardRoutes from './routes/dashboardRoutes.js';
 
 dotenv.config();
 
@@ -100,6 +101,7 @@ app.use('/api/team', teamRoutes);
 app.use('/api/settings', settingsRoutes);
 app.use('/api/demo', demoRoutes);
 app.use('/api/scans', scanRoutes);
+app.use('/api/dashboard', dashboardRoutes);
 
 // Global Error Handler with Multer Error Handling
 app.use((err, req, res, next) => {

@@ -349,7 +349,8 @@ export const runAiReview = async (req, res) => {
 };
 
 /**
- * STEP 1: Creator Submits Campaign -> Assigns Reviewer -> Status: Pending_Reviewer
+ * STEP 1: Creator Submits Campaign -> Status: Pending_Admin_Review
+ * Creator submits campaign to Admin Approval Gate before reviewer assignment
  */
 export const submitCampaign = async (req, res) => {
   try {
@@ -359,16 +360,13 @@ export const submitCampaign = async (req, res) => {
       const camp = store.data.campaigns.find(c => String(c._id) === String(id));
       if (!camp) return res.status(404).json({ success: false, message: 'Campaign not found' });
 
-      // Find reviewer
-      const reviewer = store.data.users.find(u => u.role === 'Reviewer');
-      camp.status = 'Pending_Reviewer';
+      camp.status = 'Pending_Admin_Review';
       camp.submissionTime = new Date();
-      if (reviewer) camp.assignedReviewer = reviewer._id;
       store.save();
 
       return res.json({
         success: true,
-        message: 'Campaign submitted for review! Dispatched to Reviewer Queue.',
+        message: 'Campaign submitted to Admin Approval Gate for verification!',
         campaign: camp
       });
     }
@@ -376,27 +374,91 @@ export const submitCampaign = async (req, res) => {
     const campaign = await Campaign.findById(id);
     if (!campaign) return res.status(404).json({ success: false, message: 'Campaign not found' });
 
-    // Find available Reviewer
-    let reviewer = await User.findOne({ role: 'Reviewer', isActive: true });
+    campaign.status = 'Pending_Admin_Review';
+    campaign.submissionTime = new Date();
+    await campaign.save();
+
+    // Create Notification for Admin
+    await Notification.create({
+      recipientRole: 'Admin',
+      title: 'New Campaign at Admin Approval Gate',
+      message: `Creator ${req.user.name} submitted "${campaign.name}". Pending Admin gate verification.`,
+      type: 'campaign_submitted',
+      campaignId: campaign._id.toString(),
+      link: `/admin/dashboard`,
+    });
+
+    await logAuditEvent({
+      userId: req.user._id.toString(),
+      userName: req.user.name,
+      userEmail: req.user.email,
+      userRole: req.user.role,
+      category: 'Workflow',
+      action: 'CAMPAIGN_SUBMITTED_TO_ADMIN',
+      entityType: 'Campaign',
+      entityId: campaign._id.toString(),
+      campaignId: campaign._id.toString(),
+      details: `Creator ${req.user.name} submitted campaign "${campaign.name}" to Admin Approval Gate.`,
+    });
+
+    return res.json({
+      success: true,
+      message: 'Campaign submitted to Admin Approval Gate successfully!',
+      campaign
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+/**
+ * STEP 1B: Admin Approves Gate -> Assigns Reviewer -> Status: Pending_Reviewer
+ */
+export const adminApproveCampaign = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { reviewerId } = req.body;
+
+    if (!isDbConnected()) {
+      const camp = store.data.campaigns.find(c => String(c._id) === String(id));
+      if (!camp) return res.status(404).json({ success: false, message: 'Campaign not found' });
+
+      const reviewer = store.data.users.find(u => u.role === 'Reviewer');
+      camp.status = 'Pending_Reviewer';
+      if (reviewer) camp.assignedReviewer = reviewer._id;
+      store.save();
+
+      return res.json({
+        success: true,
+        message: 'Admin gate approved! Campaign assigned to Reviewer.',
+        campaign: camp
+      });
+    }
+
+    const campaign = await Campaign.findById(id);
+    if (!campaign) return res.status(404).json({ success: false, message: 'Campaign not found' });
+
+    let reviewer = null;
+    if (reviewerId) {
+      reviewer = await User.findById(reviewerId);
+    }
     if (!reviewer) {
-      reviewer = await User.findOne({ role: 'Admin' });
+      reviewer = await User.findOne({ role: 'Reviewer', isActive: true }) || await User.findOne({ role: 'Admin' });
     }
 
     campaign.status = 'Pending_Reviewer';
-    campaign.submissionTime = new Date();
     if (reviewer) campaign.assignedReviewer = reviewer._id;
     await campaign.save();
 
-    // Create Notification for Reviewer
     if (reviewer) {
       await Notification.create({
         userId: reviewer._id,
         recipientRole: 'Reviewer',
-        title: 'New Campaign Assigned for Review',
-        message: `Campaign "${campaign.name}" submitted by ${req.user.name}. Ready for compliance verification.`,
-        type: 'campaign_submitted',
+        title: 'New Campaign Assigned for Compliance Review',
+        message: `Admin approved gate for "${campaign.name}". Assigned to you for compliance check.`,
+        type: 'campaign_assigned',
         campaignId: campaign._id.toString(),
-        link: `/dashboard/campaigns/${campaign._id}`,
+        link: `/reviewer/dashboard`,
       });
     }
 
@@ -406,16 +468,16 @@ export const submitCampaign = async (req, res) => {
       userEmail: req.user.email,
       userRole: req.user.role,
       category: 'Workflow',
-      action: 'CAMPAIGN_SUBMITTED',
+      action: 'ADMIN_GATE_APPROVED',
       entityType: 'Campaign',
       entityId: campaign._id.toString(),
       campaignId: campaign._id.toString(),
-      details: `Creator ${req.user.name} submitted campaign "${campaign.name}" for review. Assigned to Reviewer ${reviewer ? reviewer.name : 'Queue'}.`,
+      details: `Admin ${req.user.name} approved gate for "${campaign.name}". Dispatched to Reviewer ${reviewer ? reviewer.name : 'Queue'}.`,
     });
 
     return res.json({
       success: true,
-      message: 'Campaign submitted successfully! Dispatched to Reviewer Queue.',
+      message: 'Admin gate verification passed. Dispatched to Reviewer Queue.',
       campaign
     });
   } catch (error) {

@@ -1,5 +1,5 @@
 import React from 'react';
-import { NavLink, useNavigate } from 'react-router-dom';
+import { NavLink, useNavigate, Link } from 'react-router-dom';
 import {
   LayoutDashboard,
   Layers,
@@ -17,35 +17,87 @@ import {
   ShieldCheck,
   CheckCircle2,
   RefreshCw,
-  ExternalLink,
-  Search,
-  ScanLine
+  ScanLine,
+  UserCheck,
+  ShieldAlert,
+  Flame,
+  Check
 } from 'lucide-react';
-import { useAuth } from '../context/AuthContext';
+import { useAuth, getRoleRedirectPath } from '../context/AuthContext';
 
 export default function Sidebar() {
-  const { user, logout, loadDemoRole, getRoleRedirectPath } = useAuth();
+  const { user, logout, loadDemoRole } = useAuth();
   const navigate = useNavigate();
 
-  const navItems = [
-    { name: 'Overview', to: '/dashboard', icon: LayoutDashboard },
-    { name: 'New Compliance Scan', to: '/dashboard/scan/new', icon: ScanLine, highlight: true },
-    { name: 'Compliance Scans', to: '/dashboard/scans', icon: Layers },
-    { name: 'Knowledge Base', to: '/dashboard/knowledge-base', icon: BookOpen },
-    { name: 'Proof Cards', to: '/dashboard/proof-cards', icon: FileCheck2 },
-    { name: 'Intent-Lock Studio', to: '/dashboard/intent-lock', icon: Sparkles },
-    { name: 'Approvals Gate', to: '/dashboard/approvals', icon: Lock },
-    { name: 'Insights & Health', to: '/dashboard/insights', icon: BarChart3 },
-    { name: 'Trust Receipts', to: '/dashboard/trust-receipts', icon: ScrollText },
-    { name: 'Audit Logs', to: '/dashboard/audit-logs', icon: History },
-    { name: 'Team Management', to: '/dashboard/team', icon: Users },
-    { name: 'Settings & Privacy', to: '/dashboard/settings', icon: Settings },
+  // 1. ADMIN EXCLUSIVE NAVIGATION
+  const adminNavItems = [
+    { name: 'Admin Overview', to: '/admin/dashboard', icon: LayoutDashboard },
+    { name: 'Admin Approval Gate', to: '/dashboard/approvals', icon: Lock, highlight: true },
+    { name: 'User Management', to: '/dashboard/team', icon: Users },
+    { name: 'Campaign Governance', to: '/dashboard/campaigns', icon: Layers },
+    { name: 'Compliance Intelligence', to: '/dashboard/insights', icon: BarChart3 },
+    { name: 'Trust Receipts Ledger', to: '/dashboard/trust-receipts', icon: ScrollText },
+    { name: 'Security & Audit Logs', to: '/dashboard/audit-logs', icon: History },
+    { name: 'System Settings', to: '/dashboard/settings', icon: Settings },
   ];
 
-  const handleRoleSwitch = async (newRole) => {
+  // 2. MANAGER EXCLUSIVE NAVIGATION
+  const managerNavItems = [
+    { name: 'Manager Overview', to: '/manager/dashboard', icon: LayoutDashboard },
+    { name: 'Final Approval Gate', to: '/dashboard/approvals', icon: Lock, highlight: true },
+    { name: 'Brand Knowledge Base', to: '/dashboard/knowledge-base', icon: BookOpen },
+    { name: 'Intent-Lock Studio', to: '/dashboard/intent-lock', icon: Sparkles },
+    { name: 'Brand Compliance Insights', to: '/dashboard/insights', icon: BarChart3 },
+    { name: 'Trust Receipts Seal', to: '/dashboard/trust-receipts', icon: ScrollText },
+    { name: 'Manager Audit Ledger', to: '/dashboard/audit-logs', icon: History },
+    { name: 'Governance Settings', to: '/dashboard/settings', icon: Settings },
+  ];
+
+  // 3. CREATOR EXCLUSIVE NAVIGATION
+  const creatorNavItems = [
+    { name: 'Creator Workspace', to: '/creator/dashboard', icon: LayoutDashboard },
+    { name: '+ New Compliance Scan', to: '/dashboard/scan/new', icon: ScanLine, highlight: true },
+    { name: 'My Campaigns', to: '/dashboard/campaigns', icon: Layers },
+    { name: 'Website vs Poster Scans', to: '/dashboard/scans', icon: Layers },
+    { name: 'Proof Cards Feedback', to: '/dashboard/proof-cards', icon: FileCheck2 },
+    { name: 'Intent-Lock Studio', to: '/dashboard/intent-lock', icon: Sparkles },
+    { name: 'My Trust Receipts', to: '/dashboard/trust-receipts', icon: ScrollText },
+    { name: 'My Activity Log', to: '/dashboard/audit-logs', icon: History },
+    { name: 'Account Settings', to: '/dashboard/settings', icon: Settings },
+  ];
+
+  // 4. REVIEWER EXCLUSIVE NAVIGATION
+  const reviewerNavItems = [
+    { name: 'Reviewer Workspace', to: '/reviewer/dashboard', icon: LayoutDashboard },
+    { name: 'Assigned Scans Queue', to: '/dashboard/scans', icon: Layers, highlight: true },
+    { name: 'Proof Cards Verification', to: '/dashboard/proof-cards', icon: FileCheck2 },
+    { name: 'Intent-Lock Suggestions', to: '/dashboard/intent-lock', icon: Sparkles },
+    { name: 'Approval Recommendations', to: '/dashboard/approvals', icon: Lock },
+    { name: 'Knowledge Base Reference', to: '/dashboard/knowledge-base', icon: BookOpen },
+    { name: 'Reviewer Audit Trail', to: '/dashboard/audit-logs', icon: History },
+    { name: 'Reviewer Settings', to: '/dashboard/settings', icon: Settings },
+  ];
+
+  const getNavItemsForRole = () => {
+    switch (user?.role) {
+      case 'Admin':
+        return adminNavItems;
+      case 'Manager':
+        return managerNavItems;
+      case 'Reviewer':
+        return reviewerNavItems;
+      case 'Creator':
+      default:
+        return creatorNavItems;
+    }
+  };
+
+  const navItems = getNavItemsForRole();
+
+  const handleRoleSwitch = async (targetRole) => {
     try {
-      const u = await loadDemoRole(newRole);
-      navigate(getRoleRedirectPath(newRole));
+      const u = await loadDemoRole(targetRole);
+      navigate(getRoleRedirectPath(targetRole));
     } catch (err) {
       console.error('Role switch failed:', err);
     }
@@ -71,7 +123,7 @@ export default function Sidebar() {
       
       {/* Brand Header */}
       <div className="p-4 border-b border-[#E3E3E7] flex items-center justify-between">
-        <NavLink to="/" className="flex items-center space-x-2.5">
+        <Link to="/" className="flex items-center space-x-2.5">
           <div className="w-8 h-8 rounded-xl bg-[#F0ECF8] border border-[#B8AED4] flex items-center justify-center shadow-xs">
             <ShieldCheck className="w-5 h-5 text-[#7764B8]" />
           </div>
@@ -81,16 +133,25 @@ export default function Sidebar() {
             </span>
             <p className="text-[10px] text-[#666666] leading-none">Brand Content Verifier</p>
           </div>
-        </NavLink>
+        </Link>
         <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[#E1F0E2] text-[#378748] border border-[#C5E4C7] font-bold">
           v3.2
         </span>
       </div>
 
+      {/* Role Context Bar */}
+      <div className="px-4 py-2.5 bg-[#F8F8FA] border-b border-[#E3E3E7] flex items-center justify-between">
+        <div className="flex items-center space-x-1.5">
+          <span className="text-[10px] uppercase font-bold text-[#666666]">Active Role:</span>
+          {getRoleBadge(user?.role)}
+        </div>
+        <span className="text-[10px] font-mono text-[#999999]">Portal Active</span>
+      </div>
+
       {/* Navigation Links */}
       <div className="flex-1 overflow-y-auto px-3 py-3 space-y-1">
         <div className="px-3 pb-1.5 text-[10px] font-bold uppercase tracking-wider text-[#666666]">
-          Brand Compliance Engine
+          {user?.role || 'Creator'} Navigation
         </div>
         {navItems.map((item) => {
           const Icon = item.icon;
@@ -98,7 +159,6 @@ export default function Sidebar() {
             <NavLink
               key={item.to}
               to={item.to}
-              end={item.to === '/dashboard'}
               className={({ isActive }) =>
                 `flex items-center space-x-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
                   isActive
@@ -116,17 +176,20 @@ export default function Sidebar() {
         })}
       </div>
 
-      {/* 1-Click Role Switcher */}
+      {/* Hackathon Demo 1-Click Role Switcher */}
       <div className="p-3 mx-3 mb-2 rounded-xl bg-[#F8F8FA] border border-[#E3E3E7] text-[11px]">
         <div className="flex items-center justify-between text-[#666666] mb-1.5">
           <span className="font-bold text-[#171717] flex items-center space-x-1">
             <RefreshCw className="w-3 h-3 text-[#7764B8]" />
-            <span>Role Switcher</span>
+            <span>Hackathon Demo Switcher</span>
           </span>
-          <span className="text-[9px] bg-[#E1F0E2] text-[#378748] px-1.5 py-0.2 rounded font-bold">DEMO</span>
+          <span className="text-[9px] bg-[#E1F0E2] text-[#378748] px-1.5 py-0.2 rounded font-bold">LIVE</span>
         </div>
+        <p className="text-[10px] text-[#666666] mb-2 leading-tight">
+          Switch account instantly to demonstrate all 4 distinct role dashboards to judges:
+        </p>
         <div className="grid grid-cols-2 gap-1 text-[10px]">
-          {['Admin', 'Manager', 'Creator', 'Reviewer'].map((r) => (
+          {['Admin', 'Manager', 'Reviewer', 'Creator'].map((r) => (
             <button
               key={r}
               onClick={() => handleRoleSwitch(r)}
@@ -154,7 +217,7 @@ export default function Sidebar() {
             <div className="min-w-0">
               <p className="text-xs font-bold text-[#171717] truncate">{user?.name || 'Authorized User'}</p>
               <div className="flex items-center space-x-1 mt-0.5">
-                {getRoleBadge(user?.role)}
+                <span className="text-[10px] text-[#666666] truncate">{user?.title || user?.role}</span>
               </div>
             </div>
           </div>

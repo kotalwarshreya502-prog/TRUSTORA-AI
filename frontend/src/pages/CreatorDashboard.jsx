@@ -1,0 +1,265 @@
+import React, { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
+import {
+  ScanLine,
+  Layers,
+  UploadCloud,
+  FileCheck2,
+  Sparkles,
+  ScrollText,
+  Clock,
+  AlertTriangle,
+  CheckCircle2,
+  ArrowRight,
+  RefreshCw,
+  ExternalLink
+} from 'lucide-react';
+import Header from '../components/Header';
+import api from '../api/client';
+import { useAuth } from '../context/AuthContext';
+
+export default function CreatorDashboard() {
+  const { user } = useAuth();
+  const [data, setData] = useState(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    fetchCreatorData();
+  }, []);
+
+  const fetchCreatorData = async () => {
+    try {
+      setLoading(true);
+      const res = await api.get('/dashboard/creator');
+      if (res.data?.success) {
+        setData(res.data);
+      }
+    } catch (err) {
+      console.warn('Creator dashboard fetch:', err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const metrics = data?.metrics || {};
+
+  return (
+    <div className="flex-1 pb-16 bg-[#F8F8FA]">
+      <Header title="Creator Studio & Verification Workspace" />
+
+      <main className="max-w-7xl mx-auto px-6 pt-8 space-y-6">
+        
+        {/* Welcome Hero Banner */}
+        <div className="p-6 rounded-2xl bg-white border border-[#E3E3E7] shadow-card flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <div className="flex items-center space-x-2">
+              <h2 className="text-xl font-bold text-[#171717]">Creator Content Workspace</h2>
+              <span className="trustora-badge-green font-bold">Creator Portal</span>
+            </div>
+            <p className="text-xs text-[#666666]">
+              Logged in as <strong className="text-[#171717]">{user?.name}</strong> • Propose marketing campaigns, upload posters, run AI brand scans, and track approval status
+            </p>
+          </div>
+
+          <div className="flex items-center space-x-2.5">
+            <Link
+              to="/dashboard/scan/new"
+              className="px-4 py-2.5 rounded-xl bg-[#7764B8] hover:bg-[#6653A5] text-white font-semibold text-xs shadow-subtle flex items-center space-x-1.5 transition-all"
+            >
+              <ScanLine className="w-3.5 h-3.5" />
+              <span>+ New Compliance Scan</span>
+            </Link>
+            <Link
+              to="/dashboard/intent-lock"
+              className="px-4 py-2.5 rounded-xl bg-white hover:bg-[#F8F8FA] border border-[#E3E3E7] text-[#171717] font-semibold text-xs transition-colors flex items-center space-x-1.5"
+            >
+              <Sparkles className="w-3.5 h-3.5 text-[#7764B8]" />
+              <span>Intent-Lock Studio</span>
+            </Link>
+          </div>
+        </div>
+
+        {/* 5 KPI Stat Cards */}
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
+          <div className="trustora-card p-4 space-y-1">
+            <span className="text-[10px] uppercase font-bold text-[#666666]">My Campaigns</span>
+            <div className="text-2xl font-bold font-mono text-[#171717] flex items-center justify-between">
+              <span>{metrics.myCampaignsCount || 0}</span>
+              <Layers className="w-4 h-4 text-[#7764B8]" />
+            </div>
+            <span className="text-[10px] text-[#666666]">Total Submitted</span>
+          </div>
+
+          <div className="trustora-card p-4 space-y-1">
+            <span className="text-[10px] uppercase font-bold text-[#666666]">Admin Gate Pending</span>
+            <div className="text-2xl font-bold font-mono text-[#E6A23C] flex items-center justify-between">
+              <span>{metrics.pendingAdminRequestsCount || 0}</span>
+              <Clock className="w-4 h-4 text-[#E6A23C]" />
+            </div>
+            <span className="text-[10px] text-[#666666]">Awaiting Gate Pass</span>
+          </div>
+
+          <div className="trustora-card p-4 space-y-1">
+            <span className="text-[10px] uppercase font-bold text-[#666666]">Changes Requested</span>
+            <div className="text-2xl font-bold font-mono text-[#D9534F] flex items-center justify-between">
+              <span>{metrics.changesRequestedCount || 0}</span>
+              <AlertTriangle className="w-4 h-4 text-[#D9534F]" />
+            </div>
+            <span className="text-[10px] text-[#D9534F] font-semibold">Action Required</span>
+          </div>
+
+          <div className="trustora-card p-4 space-y-1">
+            <span className="text-[10px] uppercase font-bold text-[#666666]">Approved Campaigns</span>
+            <div className="text-2xl font-bold font-mono text-[#378748] flex items-center justify-between">
+              <span>{metrics.approvedCount || 0}</span>
+              <CheckCircle2 className="w-4 h-4 text-[#378748]" />
+            </div>
+            <span className="text-[10px] text-[#378748]">Published / Ready</span>
+          </div>
+
+          <div className="trustora-card p-4 space-y-1">
+            <span className="text-[10px] uppercase font-bold text-[#666666]">My Trust Receipts</span>
+            <div className="text-2xl font-bold font-mono text-[#7764B8] flex items-center justify-between">
+              <span>{metrics.myTrustReceiptsCount || 0}</span>
+              <ScrollText className="w-4 h-4 text-[#7764B8]" />
+            </div>
+            <span className="text-[10px] text-[#7764B8] font-semibold">Verified Proofs</span>
+          </div>
+        </div>
+
+        {/* Section 1: Action Required — Changes Requested */}
+        {(data?.changesRequested && data.changesRequested.length > 0) && (
+          <div className="p-6 rounded-2xl bg-[#FFF7E8] border border-[#FDE1B3] shadow-card space-y-4">
+            <div className="flex items-center space-x-2 text-[#E6A23C]">
+              <AlertTriangle className="w-5 h-5 flex-shrink-0" />
+              <h3 className="text-sm font-bold text-[#171717]">
+                Action Required: Remediation Requested by Reviewer ({data.changesRequested.length})
+              </h3>
+            </div>
+            <p className="text-xs text-[#666666]">
+              Reviewers have identified discrepancies. Use the Intent-Lock Studio to surgically accept or modify suggested corrections.
+            </p>
+
+            <div className="space-y-2">
+              {data.changesRequested.map((camp) => (
+                <div key={camp._id} className="p-4 rounded-xl bg-white border border-[#E3E3E7] flex items-center justify-between text-xs">
+                  <div>
+                    <h4 className="font-bold text-[#171717]">{camp.name}</h4>
+                    <p className="text-[11px] text-[#666666]">
+                      Reviewer Note: {camp.reviewerComments?.[camp.reviewerComments.length - 1]?.comment || 'Please update pricing or claims.'}
+                    </p>
+                  </div>
+                  <Link
+                    to={`/dashboard/campaigns/${camp._id}`}
+                    className="px-3 py-1.5 rounded-lg bg-[#7764B8] hover:bg-[#6653A5] text-white text-[11px] font-semibold transition-all"
+                  >
+                    Resolve in Studio →
+                  </Link>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Section 2: My Campaigns Table */}
+        <div className="p-6 rounded-2xl bg-white border border-[#E3E3E7] shadow-card space-y-4">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center space-x-2">
+              <Layers className="w-4 h-4 text-[#7764B8]" />
+              <h3 className="text-sm font-bold text-[#171717]">My Campaigns & Verification Pipeline</h3>
+            </div>
+            <Link to="/dashboard/campaigns" className="text-xs text-[#7764B8] hover:underline font-semibold flex items-center space-x-1">
+              <span>View All Campaigns</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </Link>
+          </div>
+
+          {(!data?.myCampaigns || data.myCampaigns.length === 0) ? (
+            <div className="p-8 text-center bg-[#F8F8FA] rounded-xl border border-[#E3E3E7] text-xs text-[#666666]">
+              No campaigns created yet. Click "+ New Compliance Scan" above to verify your first campaign.
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-[#E3E3E7] text-[10px] uppercase tracking-wider text-[#666666] bg-[#F8F8FA]">
+                    <th className="py-2.5 px-4">Campaign Name</th>
+                    <th className="py-2.5 px-4">Target Channel</th>
+                    <th className="py-2.5 px-4">Status</th>
+                    <th className="py-2.5 px-4">Score</th>
+                    <th className="py-2.5 px-4 text-right">Details</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#E3E3E7]">
+                  {data.myCampaigns.map((camp) => (
+                    <tr key={camp._id} className="hover:bg-[#F8F8FA]/60">
+                      <td className="py-3 px-4 font-bold text-[#171717]">{camp.name}</td>
+                      <td className="py-3 px-4 text-[#666666]">{camp.marketingChannel || 'Multi-Channel'}</td>
+                      <td className="py-3 px-4">
+                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                          camp.status === 'Approved'
+                            ? 'bg-[#E1F0E2] text-[#378748] border border-[#C5E4C7]'
+                            : camp.status === 'Changes_Requested'
+                            ? 'bg-[#FDF0EE] text-[#D9534F] border border-[#F8CBC8]'
+                            : 'bg-[#FFF7E8] text-[#E6A23C] border border-[#FDE1B3]'
+                        }`}>
+                          {camp.status}
+                        </span>
+                      </td>
+                      <td className="py-3 px-4 font-mono font-bold text-[#171717]">
+                        {camp.complianceScore ? `${camp.complianceScore}%` : 'Pending AI'}
+                      </td>
+                      <td className="py-3 px-4 text-right">
+                        <Link
+                          to={`/dashboard/campaigns/${camp._id}`}
+                          className="px-2.5 py-1.5 rounded-lg bg-white border border-[#E3E3E7] text-[#171717] text-[11px] font-semibold hover:bg-[#F8F8FA]"
+                        >
+                          Open Campaign
+                        </Link>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+
+        {/* Section 3: My Cryptographic Trust Receipts */}
+        <div className="p-6 rounded-2xl bg-white border border-[#E3E3E7] shadow-card space-y-4">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center space-x-2">
+              <ScrollText className="w-4 h-4 text-[#378748]" />
+              <h3 className="text-sm font-bold text-[#171717]">My Issued Trust Receipts ({data?.myReceipts?.length || 0})</h3>
+            </div>
+            <Link to="/dashboard/trust-receipts" className="text-xs text-[#7764B8] hover:underline font-semibold flex items-center space-x-1">
+              <span>View All Receipts</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </Link>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {(data?.myReceipts || []).slice(0, 3).map((rec) => (
+              <div key={rec._id} className="p-4 rounded-xl bg-[#F8F8FA] border border-[#E3E3E7] space-y-2 text-xs">
+                <div className="flex items-center justify-between">
+                  <span className="font-mono font-bold text-[#7764B8]">{rec.receiptId}</span>
+                  <span className="text-[10px] font-bold text-[#378748] bg-[#E1F0E2] px-2 py-0.5 rounded-full">
+                    CERTIFIED
+                  </span>
+                </div>
+                <h4 className="font-bold text-[#171717] truncate">{rec.campaignName}</h4>
+                <div className="pt-2 border-t border-[#E3E3E7] flex items-center justify-between text-[11px] text-[#666666]">
+                  <span>Signatory: {rec.signatories?.approver?.name || 'Manager'}</span>
+                  <Link to={`/verify-receipt/${rec.receiptId}`} className="text-[#7764B8] font-semibold hover:underline">
+                    Verify →
+                  </Link>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+      </main>
+    </div>
+  );
+}

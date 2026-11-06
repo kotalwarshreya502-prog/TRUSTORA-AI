@@ -37,6 +37,8 @@ const campaignSchema = new mongoose.Schema({
       'Draft',
       'Scanning',
       'Scan_Completed',
+      'Pending_Admin_Review',
+      'Admin_Approved',
       'Pending_Reviewer',
       'Under_Review',
       'Changes_Requested',

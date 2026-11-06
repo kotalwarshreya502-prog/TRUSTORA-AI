@@ -14,9 +14,9 @@ const EFFECTIVE_JWT_SECRET = JWT_SECRET || 'dev_only_trustora_secret_CHANGE_IN_P
 
 const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID || '');
 
-const generateToken = (id) => {
+const generateToken = (id, role = 'Creator') => {
   return jwt.sign(
-    { id },
+    { id, role },
     EFFECTIVE_JWT_SECRET,
     { expiresIn: process.env.JWT_EXPIRES_IN || '7d' }
   );
@@ -111,12 +111,23 @@ export const register = async (req, res) => {
 
 export const login = async (req, res) => {
   try {
-    const { email, password } = req.body;
+    const { email, password, portalRole, requiredRole } = req.body;
+    const expectedRole = portalRole || requiredRole;
 
     if (!isDbConnected()) {
       const user = store.data.users.find(u => u.email.toLowerCase() === email.toLowerCase());
       if (!user) {
         return res.status(401).json({ success: false, message: 'Invalid email or password credentials' });
+      }
+
+      // Check Role Restriction for Specific Portal
+      if (expectedRole && user.role !== expectedRole) {
+        return res.status(403).json({
+          success: false,
+          code: 'ROLE_MISMATCH',
+          message: `Access Denied: Your account role is '${user.role}', which cannot log in via the '${expectedRole}' portal. Please use /${user.role.toLowerCase()}/login.`,
+          userRole: user.role,
+        });
       }
 
       // Detect Google-only accounts that have no password set
@@ -135,7 +146,7 @@ export const login = async (req, res) => {
         return res.status(401).json({ success: false, message: 'Invalid email or password credentials' });
       }
 
-      const token = generateToken(user._id);
+      const token = generateToken(user._id, user.role);
       return res.json({
         success: true,
         token,
@@ -157,6 +168,16 @@ export const login = async (req, res) => {
       return res.status(401).json({ success: false, message: 'Invalid email or password credentials' });
     }
 
+    // Check Role Restriction for Specific Portal
+    if (expectedRole && user.role !== expectedRole) {
+      return res.status(403).json({
+        success: false,
+        code: 'ROLE_MISMATCH',
+        message: `Access Denied: Your account role is '${user.role}', which cannot log in via the '${expectedRole}' portal. Please use /${user.role.toLowerCase()}/login.`,
+        userRole: user.role,
+      });
+    }
+
     // Detect Google-only accounts that have no password set
     if (user.authProvider === 'google' && !user.password) {
       return res.status(401).json({
@@ -172,7 +193,7 @@ export const login = async (req, res) => {
       return res.status(401).json({ success: false, message: 'Invalid email or password credentials' });
     }
 
-    const token = generateToken(user._id);
+    const token = generateToken(user._id, user.role);
 
     return res.json({
       success: true,

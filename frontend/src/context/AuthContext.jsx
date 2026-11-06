@@ -3,6 +3,36 @@ import api from '../api/client';
 
 const AuthContext = createContext();
 
+export const getRoleRedirectPath = (role) => {
+  switch (role) {
+    case 'Admin':
+      return '/admin/dashboard';
+    case 'Manager':
+      return '/manager/dashboard';
+    case 'Creator':
+      return '/creator/dashboard';
+    case 'Reviewer':
+      return '/reviewer/dashboard';
+    default:
+      return '/creator/dashboard';
+  }
+};
+
+export const getRoleLoginPath = (role) => {
+  switch (role) {
+    case 'Admin':
+      return '/admin/login';
+    case 'Manager':
+      return '/manager/login';
+    case 'Creator':
+      return '/creator/login';
+    case 'Reviewer':
+      return '/reviewer/login';
+    default:
+      return '/login';
+  }
+};
+
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(() => {
     try {
@@ -20,7 +50,7 @@ export const AuthProvider = ({ children }) => {
       if (token) {
         try {
           const res = await api.get('/auth/me');
-          if (res.data.success) {
+          if (res.data?.success && res.data?.user) {
             setUser(res.data.user);
             localStorage.setItem('trustora_user', JSON.stringify(res.data.user));
           } else {
@@ -28,8 +58,10 @@ export const AuthProvider = ({ children }) => {
           }
         } catch (err) {
           console.warn('Auth token validation fallback:', err.message);
-          // Keep local user if token is valid locally but backend is restarting
-          if (!user) logout();
+          // If token was rejected (401/403), logout
+          if (err.response?.status === 401 || err.response?.status === 403) {
+            logout();
+          }
         }
       }
       setLoading(false);
@@ -38,14 +70,28 @@ export const AuthProvider = ({ children }) => {
     fetchUser();
   }, [token]);
 
-  const login = async (email, password) => {
-    const res = await api.post('/auth/login', { email, password });
+  const login = async (email, password, portalRole = null) => {
+    const payload = { email, password };
+    if (portalRole) {
+      payload.portalRole = portalRole;
+    }
+
+    const res = await api.post('/auth/login', payload);
     if (res.data.success) {
+      const authenticatedUser = res.data.user;
+
+      // Double check role mismatch client-side as well
+      if (portalRole && authenticatedUser.role !== portalRole) {
+        throw new Error(
+          `Access Denied: Your account role is '${authenticatedUser.role}', which cannot log in via the '${portalRole}' portal. Please use ${getRoleLoginPath(authenticatedUser.role)}.`
+        );
+      }
+
       localStorage.setItem('trustora_token', res.data.token);
-      localStorage.setItem('trustora_user', JSON.stringify(res.data.user));
+      localStorage.setItem('trustora_user', JSON.stringify(authenticatedUser));
       setToken(res.data.token);
-      setUser(res.data.user);
-      return res.data.user;
+      setUser(authenticatedUser);
+      return authenticatedUser;
     }
     throw new Error(res.data.message || 'Login failed');
   };
@@ -81,11 +127,6 @@ export const AuthProvider = ({ children }) => {
     setUser(null);
   };
 
-  // Helper to determine destination route based on authorized role
-  const getRoleRedirectPath = (targetRole) => {
-    return '/dashboard';
-  };
-
   // One-click demo workspace seed and instant switch to any of the 4 roles
   const loadDemoRole = async (targetRole = 'Admin') => {
     setLoading(true);
@@ -94,12 +135,12 @@ export const AuthProvider = ({ children }) => {
       
       const emailMap = {
         Admin: 'admin@technova.io',
-        Manager: 'admin@technova.io',
+        Manager: 'manager@technova.io',
         Reviewer: 'reviewer@technova.io',
         Creator: 'creator@technova.io',
       };
       const email = emailMap[targetRole] || 'admin@technova.io';
-      const authenticatedUser = await login(email, 'password123');
+      const authenticatedUser = await login(email, 'password123', targetRole);
       return authenticatedUser;
     } catch (error) {
       console.error('Demo load failed:', error);
@@ -121,6 +162,7 @@ export const AuthProvider = ({ children }) => {
         logout,
         loadDemoRole,
         getRoleRedirectPath,
+        getRoleLoginPath,
         isAuthenticated: !!user,
       }}
     >
