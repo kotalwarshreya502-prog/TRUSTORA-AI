@@ -162,6 +162,8 @@ const complianceScanSchema = new mongoose.Schema({
       'APPROVED',
       'REJECTED',
       'APPROVED_FOR_PUBLICATION',
+      'PENDING_REVIEW',
+      'Pending_Review',
       'SUBMITTED_FOR_REVIEW',
       'Submitted_for_Review',
       'Pending_Reviewer',

@@ -120,30 +120,39 @@ export const compareWebsiteAndPoster = ({
   // ─────────────────────────────────────────────────────────────
   let logoStatus = 'Match';
   let logoDiff = '';
+  const hasLogoMismatch = isBrandMismatch || (posterData.logoDetected === false && Boolean(websiteData.officialLogoUrl));
 
-  if (isBrandMismatch) {
+  if (hasLogoMismatch) {
     logoStatus = 'Mismatch';
-    logoDiff = `Poster features ${posterData.brandName} trademarked brandmark instead of official ${websiteData.brandName} logo.`;
+    logoDiff = isBrandMismatch
+      ? `Poster features ${posterData.brandName} trademarked brandmark instead of official ${websiteData.brandName} logo.`
+      : `Official ${websiteData.brandName} trademarked brandmark is missing or unrecognizable on creative canvas.`;
     proofCards.push({
       issueId: nextIssueId(),
-      title: `Unapproved Brandmark: Competitor Logo (${posterData.brandName}) Detected`,
+      title: isBrandMismatch
+        ? `Unapproved Brandmark: Competitor Logo (${posterData.brandName}) Detected`
+        : `Missing or Unapproved Brandmark: ${websiteData.brandName} Official Brandmark Required`,
       category: 'logo_mismatch',
-      severity: 'Critical',
+      severity: isBrandMismatch ? 'Critical' : 'High',
       posterEvidence: {
-        text: `Visual brandmark for "${posterData.brandName}" detected on creative canvas`,
+        text: isBrandMismatch
+          ? `Visual brandmark for "${posterData.brandName}" detected on creative canvas`
+          : `No official verified brandmark detected for "${websiteData.brandName}"`,
         visualSnippet: posterData.logoUrl || posterData.brandName,
         location: 'Creative Logo Header',
       },
       websiteEvidence: {
-        text: `Official ${websiteData.brandName} Trademark Logo: ${websiteData.officialLogoUrl}`,
+        text: `Official ${websiteData.brandName} Trademark Logo: ${websiteData.officialLogoUrl || 'Verified Vector Brandmark'}`,
         sourceUrl: websiteData.officialLogoUrl || websiteData.contactInfo?.websiteUrl,
         section: 'Brandmark Asset Specification',
       },
-      extractedPosterText: `${posterData.brandName} Brandmark`,
-      verifiedWebsiteInfo: `${websiteData.brandName} Official Brandmark (${websiteData.officialLogoUrl})`,
+      extractedPosterText: isBrandMismatch ? `${posterData.brandName} Brandmark` : 'Unrecognized or Missing Logo',
+      verifiedWebsiteInfo: `${websiteData.brandName} Official Brandmark (${websiteData.officialLogoUrl || 'Verified SVG Brandmark'})`,
       relevantKbReference: 'CP-LOG-002 / Brandmark & Logo Compliance',
-      explanation: `The advertising creative displays the visual emblem and brandmark belonging to ${posterData.brandName}. Only authorized high-resolution SVG/PNG assets from ${websiteData.brandName}'s official brand kit may be used.`,
-      suggestedCorrection: `Remove the ${posterData.brandName} logo and replace with the official ${websiteData.brandName} brandmark.`,
+      explanation: isBrandMismatch
+        ? `The advertising creative displays the visual emblem and brandmark belonging to ${posterData.brandName}. Only authorized high-resolution SVG/PNG assets from ${websiteData.brandName}'s official brand kit may be used.`
+        : `All official public-facing advertising assets for ${websiteData.brandName} must feature the approved vector logo brandmark in the primary header region.`,
+      suggestedCorrection: `Replace canvas brandmark with the official ${websiteData.brandName} brandmark from the brand asset kit.`,
       confidenceScore: 0.98,
       verificationStatus: 'Verified_Mismatch',
     });
@@ -360,18 +369,22 @@ export const compareWebsiteAndPoster = ({
   // ─────────────────────────────────────────────────────────────
   let deliveryStatus = 'Match';
   let deliveryDiff = '';
-  const deliveryClaims = posterData.deliveryClaims || [];
+  const rawDeliveryClaims = posterData.deliveryClaims || [];
+  const deliveryClaims = Array.isArray(rawDeliveryClaims)
+    ? rawDeliveryClaims
+    : (typeof rawDeliveryClaims === 'string' && rawDeliveryClaims.trim() ? [rawDeliveryClaims] : []);
 
   if (deliveryClaims.length > 0) {
     const hasPrimeClaim = deliveryClaims.some(c => /prime/i.test(c));
-    const websiteDeliveryTerms = websiteData.policies?.deliveryTerms || 'Standard Authorized Shipping';
+    const hasDroneClaim = deliveryClaims.some(c => /drone|instant|1[-\s]hour/i.test(c));
+    const websiteDeliveryTerms = websiteData.policies?.deliveryTerms || websiteData.policies?.delivery || 'Standard Authorized Shipping';
 
-    if (hasPrimeClaim && !wBrand.includes('amazon')) {
+    if ((hasPrimeClaim && !wBrand.includes('amazon')) || hasDroneClaim || isBrandMismatch) {
       deliveryStatus = 'Mismatch';
-      deliveryDiff = `Poster advertises "Prime Delivery" which is an Amazon-exclusive benefit unavailable on ${websiteData.brandName}.`;
+      deliveryDiff = `Poster advertises "${deliveryClaims[0]}" which conflicts with official fulfillment capabilities on ${websiteData.brandName}.`;
       proofCards.push({
         issueId: nextIssueId(),
-        title: 'Discrepant Fulfillment Promise: Competitor "Prime Delivery" Claimed',
+        title: `Discrepant Fulfillment Promise: "${deliveryClaims[0]}"`,
         category: 'delivery_claims_mismatch',
         severity: 'High',
         posterEvidence: {
@@ -387,7 +400,7 @@ export const compareWebsiteAndPoster = ({
         extractedPosterText: deliveryClaims[0],
         verifiedWebsiteInfo: websiteDeliveryTerms,
         relevantKbReference: 'CP-SHP-007 / Delivery & Logistics SLA',
-        explanation: `"Amazon Prime Fast Delivery" is a proprietary paid subscription benefit belonging strictly to Amazon. Advertising Prime fulfillment under ${websiteData.brandName} creates consumer confusion and breach of fulfillment commitments.`,
+        explanation: `The advertised fulfillment promise "${deliveryClaims[0]}" is unverified on ${websiteData.brandName}'s official logistics network. Advertising unapproved shipping SLAs creates consumer dissatisfaction and statutory liability.`,
         suggestedCorrection: `Replace with official ${websiteData.brandName} delivery policy: "${websiteDeliveryTerms}".`,
         confidenceScore: 0.95,
         verificationStatus: 'Verified_Mismatch',
@@ -408,15 +421,19 @@ export const compareWebsiteAndPoster = ({
   // ─────────────────────────────────────────────────────────────
   let returnStatus = 'Match';
   let returnDiff = '';
-  const returnClaims = posterData.returnClaims || [];
+  const rawReturnClaims = posterData.returnClaims || [];
+  const returnClaims = Array.isArray(rawReturnClaims)
+    ? rawReturnClaims
+    : (typeof rawReturnClaims === 'string' && rawReturnClaims.trim() ? [rawReturnClaims] : []);
 
   if (returnClaims.length > 0) {
-    const officialReturnPolicy = websiteData.policies?.returnPolicy || 'Standard Authorized Returns';
+    const officialReturnPolicy = websiteData.policies?.returnPolicy || websiteData.policies?.returns || 'Standard Authorized Returns';
+    const hasLifetimeOrNoQuestions = returnClaims.some(c => /lifetime|no[-\s]questions/i.test(c));
     const isDifferentReturnWindow = (
       returnClaims.some(c => /7[-\s]day/i.test(c)) && officialReturnPolicy.includes('14')
     ) || (
       returnClaims.some(c => /14[-\s]day/i.test(c)) && officialReturnPolicy.includes('7')
-    );
+    ) || hasLifetimeOrNoQuestions;
 
     if (isDifferentReturnWindow || isBrandMismatch) {
       returnStatus = 'Mismatch';

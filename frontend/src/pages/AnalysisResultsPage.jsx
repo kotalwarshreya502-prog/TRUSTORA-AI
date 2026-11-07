@@ -331,10 +331,7 @@ export default function AnalysisResultsPage() {
   }
 
   // ── Show live processing state ──────────────────────────────────────────
-  const isProcessing = scan && !['COMPLETED', 'PARTIALLY_COMPLETED', 'FAILED'].includes(scan.processingStatus)
-    && scan.processingStatus !== undefined
-    && scan.complianceScore === 0
-    && (!scan.proofCards || scan.proofCards.length === 0);
+  const isProcessing = scan && ['PENDING', 'CRAWLING', 'EXTRACTING', 'ANALYZING'].includes(scan.processingStatus);
 
   if (isProcessing) {
     const stepLabels = {
@@ -401,29 +398,29 @@ export default function AnalysisResultsPage() {
     {
       label: 'Brand Name',
       icon: <Building className="w-4 h-4 text-[#7764B8]" />,
-      website: sideBySide.brandName?.website || website.brandName || scan.companyName,
+      website: sideBySide.brandName?.website || website.brandName || scan.companyName || 'N/A',
       poster: sideBySide.brandName?.poster || poster.brandName || 'N/A',
-      status: sideBySide.brandName?.status || (website.brandName === poster.brandName ? 'Match' : 'Mismatch'),
+      status: sideBySide.brandName?.status || ((website.brandName && poster.brandName && website.brandName === poster.brandName) ? 'Match' : 'Mismatch'),
     },
     {
       label: 'Product Details',
       icon: <Tag className="w-4 h-4 text-[#7764B8]" />,
-      website: sideBySide.productDetails?.website || (website.products?.[0] || 'Official Catalog Item'),
-      poster: sideBySide.productDetails?.poster || (poster.products?.[0] || 'Promotional Spec Sheet'),
+      website: sideBySide.productDetails?.website || (Array.isArray(website.products) && website.products[0] ? website.products[0] : 'Official Catalog Item'),
+      poster: sideBySide.productDetails?.poster || (Array.isArray(poster.products) && poster.products[0] ? poster.products[0] : 'Promotional Spec Sheet'),
       status: sideBySide.productDetails?.status || 'Needs_Verification',
     },
     {
       label: 'Price',
       icon: <DollarSign className="w-4 h-4 text-[#7764B8]" />,
-      website: sideBySide.price?.website || (website.prices?.[0] ? `Official: ${website.prices[0]}` : 'Catalog Price'),
-      poster: sideBySide.price?.poster || (poster.prices?.[0] ? `Advertised: ${poster.prices[0]}` : 'N/A'),
+      website: sideBySide.price?.website || (Array.isArray(website.prices) && website.prices[0] ? `Official: ${website.prices[0]}` : 'Catalog Price'),
+      poster: sideBySide.price?.poster || (Array.isArray(poster.prices) && poster.prices[0] ? `Advertised: ${poster.prices[0]}` : 'N/A'),
       status: sideBySide.price?.status || 'Mismatch',
     },
     {
       label: 'Offers & Discounts',
       icon: <Sparkles className="w-4 h-4 text-[#7764B8]" />,
-      website: sideBySide.offers?.website || (website.discounts?.[0] || 'Authorized Offers Only'),
-      poster: sideBySide.offers?.poster || (poster.discounts?.[0] || 'Advertised Promo'),
+      website: sideBySide.offers?.website || (Array.isArray(website.discounts) && website.discounts[0] ? website.discounts[0] : 'Authorized Offers Only'),
+      poster: sideBySide.offers?.poster || (Array.isArray(poster.discounts) && poster.discounts[0] ? poster.discounts[0] : 'Advertised Promo'),
       status: sideBySide.offers?.status || 'Mismatch',
     },
     {
@@ -436,7 +433,7 @@ export default function AnalysisResultsPage() {
     {
       label: 'Destination Website URL',
       icon: <Compass className="w-4 h-4 text-[#7764B8]" />,
-      website: sideBySide.websiteUrl?.website || scan.websiteUrl,
+      website: sideBySide.websiteUrl?.website || scan.websiteUrl || 'Official Domain',
       poster: sideBySide.websiteUrl?.poster || poster.contactInfo?.websiteUrl || 'N/A',
       status: sideBySide.websiteUrl?.status || 'Mismatch',
     },
@@ -466,25 +463,25 @@ export default function AnalysisResultsPage() {
             <div className="flex items-center space-x-2">
               <span className="font-mono text-xs font-bold text-[#7764B8]">{scan.scanId}</span>
               <span className="text-[#E3E3E7]">/</span>
-              <h1 className="text-base font-bold text-[#171717]">{scan.campaignName}</h1>
+              <h1 className="text-base font-bold text-[#171717]">{scan.campaignName || 'Campaign'}</h1>
               <span className="text-[10px] bg-[#F0ECF8] text-[#7764B8] px-2 py-0.5 rounded-full font-bold">
                 ANALYSIS RESULTS
               </span>
             </div>
             <div className="flex items-center space-x-2 text-[11px] text-[#666666] mt-0.5">
-              <span>{scan.companyName}</span>
+              <span>{scan.companyName || 'Brand'}</span>
               <span>•</span>
               <a
-                href={scan.websiteUrl}
+                href={scan.websiteUrl || '#'}
                 target="_blank"
                 rel="noreferrer"
                 className="text-[#7764B8] hover:underline flex items-center space-x-1"
               >
-                <span>{scan.websiteUrl.replace(/^https?:\/\//, '')}</span>
+                <span>{(scan.websiteUrl || '').replace(/^https?:\/\//, '')}</span>
                 <ExternalLink className="w-3 h-3" />
               </a>
               <span>•</span>
-              <span>{new Date(scan.createdAt).toLocaleString()}</span>
+              <span>{scan.createdAt ? new Date(scan.createdAt).toLocaleString() : 'Just now'}</span>
             </div>
           </div>
         </div>
@@ -1812,13 +1809,13 @@ export default function AnalysisResultsPage() {
             )}
 
             {/* Contact */}
-            {website.contactInfo && (
+            {(website.contactInfo?.email || website.contactInfo?.phone || website.contactInfo?.websiteUrl) && (
               <div className="space-y-1">
                 <div className="text-[11px] font-semibold text-[#666666]">Contact from Website</div>
                 <div className="space-y-1 text-[11px] text-[#171717]">
-                  {website.contactInfo.email && <div>📧 {website.contactInfo.email}</div>}
-                  {website.contactInfo.phone && <div>📞 {website.contactInfo.phone}</div>}
-                  {website.contactInfo.websiteUrl && <div>🌐 {website.contactInfo.websiteUrl}</div>}
+                  {website.contactInfo?.email && <div>📧 {website.contactInfo.email}</div>}
+                  {website.contactInfo?.phone && <div>📞 {website.contactInfo.phone}</div>}
+                  {website.contactInfo?.websiteUrl && <div>🌐 {website.contactInfo.websiteUrl}</div>}
                 </div>
               </div>
             )}

@@ -8,6 +8,54 @@ import fs from 'fs';
  * bank offers, delivery claims, return terms, customer service, and legal disclaimers.
  */
 
+/**
+ * Pure-JS PDF text stream extractor for vector and text-based PDFs
+ */
+export const extractTextFromPdf = (filePath, fileBuffer) => {
+  try {
+    let buf = fileBuffer;
+    if (!buf && filePath && fs.existsSync(filePath)) {
+      buf = fs.readFileSync(filePath);
+    }
+    if (!buf) return '';
+
+    const content = buf.toString('binary');
+    const extracted = [];
+
+    // 1. Tj operators: (Some string) Tj
+    const tjRegex = /\(([^)]+)\)\s*Tj/g;
+    let match;
+    while ((match = tjRegex.exec(content)) !== null) {
+      const txt = match[1].replace(/\\([()\\])/g, '$1').trim();
+      if (txt.length > 1 && !/^[0-9a-f]{8,}$/i.test(txt)) {
+        extracted.push(txt);
+      }
+    }
+
+    // 2. TJ array operators: [(Part 1) 20 (Part 2)] TJ
+    const tjArrayRegex = /\[(.*?)\]\s*TJ/g;
+    while ((match = tjArrayRegex.exec(content)) !== null) {
+      const innerRegex = /\(([^)]+)\)/g;
+      let innerMatch;
+      const parts = [];
+      while ((innerMatch = innerRegex.exec(match[1])) !== null) {
+        const txt = innerMatch[1].replace(/\\([()\\])/g, '$1').trim();
+        if (txt) parts.push(txt);
+      }
+      if (parts.length > 0) {
+        extracted.push(parts.join(' '));
+      }
+    }
+
+    if (extracted.length > 0) {
+      return extracted.join('\n');
+    }
+  } catch (err) {
+    console.warn('[PosterAnalyzer] PDF text parser note:', err.message);
+  }
+  return '';
+};
+
 export const analyzePosterAsset = async ({
   posterUrl,
   fileName,
@@ -21,8 +69,25 @@ export const analyzePosterAsset = async ({
   let ocrFailed = false;
   let ocrSource = 'none';
 
-  // ─── ATTEMPT 1: Real Tesseract OCR on uploaded file on disk ───────────────
-  if (filePath && fs.existsSync(filePath)) {
+  const isPdf =
+    fileMimeType === 'application/pdf' ||
+    (filePath && filePath.toLowerCase().endsWith('.pdf')) ||
+    (fileName && fileName.toLowerCase().endsWith('.pdf'));
+
+  // ─── ATTEMPT 1: PDF Document Stream Extraction ──────────────────────────
+  if (isPdf) {
+    console.log('[PosterAnalyzer] Document is PDF format. Extracting text streams...');
+    const pdfText = extractTextFromPdf(filePath, fileBuffer);
+    if (pdfText && pdfText.trim().length > 10) {
+      rawText = pdfText;
+      ocrSource = 'pdf_text_stream';
+      ocrFailed = false;
+      console.log(`[PosterAnalyzer] PDF stream extraction success: ${rawText.length} chars.`);
+    }
+  }
+
+  // ─── ATTEMPT 2: Real Tesseract OCR on uploaded image file on disk ─────────
+  if (!rawText && !isPdf && filePath && fs.existsSync(filePath)) {
     try {
       console.log(`[PosterAnalyzer] Running Tesseract OCR on file: ${filePath}`);
       const worker = await createWorker('eng', 1, {
@@ -40,8 +105,8 @@ export const analyzePosterAsset = async ({
     }
   }
 
-  // ─── ATTEMPT 2: fileBuffer OCR ──────────────────────────────────────────
-  if (!rawText && fileBuffer) {
+  // ─── ATTEMPT 3: fileBuffer OCR ──────────────────────────────────────────
+  if (!rawText && !isPdf && fileBuffer) {
     try {
       console.log('[PosterAnalyzer] Running Tesseract OCR on buffer...');
       const worker = await createWorker('eng', 1, { logger: () => {} });

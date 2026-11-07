@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   ShieldCheck,
@@ -35,6 +35,14 @@ export default function NewComplianceScanPage() {
   const [scanStep, setScanStep] = useState(0);
   const [processingStep, setProcessingStep] = useState('');
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    return () => {
+      if (pollRef.current) {
+        clearInterval(pollRef.current);
+      }
+    };
+  }, []);
 
   const steps = [
     'Uploading poster and creating scan record...',
