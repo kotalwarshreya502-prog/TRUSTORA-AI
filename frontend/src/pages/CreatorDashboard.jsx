@@ -47,7 +47,7 @@ export default function CreatorDashboard() {
     <div className="flex-1 pb-16 bg-[#F8F8FA]">
       <Header title="Creator Studio & Verification Workspace" />
 
-      <main className="max-w-7xl mx-auto px-6 pt-8 space-y-6">
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 pt-8 space-y-6">
         
         {/* Welcome Hero Banner */}
         <div className="p-6 rounded-2xl bg-white border border-[#E3E3E7] shadow-card flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -61,19 +61,19 @@ export default function CreatorDashboard() {
             </p>
           </div>
 
-          <div className="flex items-center space-x-2.5">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full sm:w-auto">
             <Link
               to="/dashboard/scan/new"
-              className="px-4 py-2.5 rounded-xl bg-[#7764B8] hover:bg-[#6653A5] text-white font-semibold text-xs shadow-subtle flex items-center space-x-1.5 transition-all"
+              className="w-full sm:w-auto min-h-[42px] px-4 py-2.5 rounded-xl bg-[#7764B8] hover:bg-[#6653A5] text-white font-semibold text-xs shadow-subtle flex items-center justify-center space-x-1.5 transition-all text-center"
             >
-              <ScanLine className="w-3.5 h-3.5" />
+              <ScanLine className="w-3.5 h-3.5 shrink-0" />
               <span>+ New Compliance Scan</span>
             </Link>
             <Link
               to="/dashboard/intent-lock"
-              className="px-4 py-2.5 rounded-xl bg-white hover:bg-[#F8F8FA] border border-[#E3E3E7] text-[#171717] font-semibold text-xs transition-colors flex items-center space-x-1.5"
+              className="w-full sm:w-auto min-h-[42px] px-4 py-2.5 rounded-xl bg-white hover:bg-[#F8F8FA] border border-[#E3E3E7] text-[#171717] font-semibold text-xs transition-colors flex items-center justify-center space-x-1.5 text-center"
             >
-              <Sparkles className="w-3.5 h-3.5 text-[#7764B8]" />
+              <Sparkles className="w-3.5 h-3.5 text-[#7764B8] shrink-0" />
               <span>Intent-Lock Studio</span>
             </Link>
           </div>

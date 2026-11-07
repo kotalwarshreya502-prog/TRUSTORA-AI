@@ -96,18 +96,6 @@ export const AuthProvider = ({ children }) => {
     throw new Error(res.data.message || 'Login failed');
   };
 
-  const googleLogin = async (payload = {}) => {
-    const res = await api.post('/auth/google', payload);
-    if (res.data.success) {
-      localStorage.setItem('trustora_token', res.data.token);
-      localStorage.setItem('trustora_user', JSON.stringify(res.data.user));
-      setToken(res.data.token);
-      setUser(res.data.user);
-      return res.data.user;
-    }
-    throw new Error(res.data.message || 'Google authentication failed');
-  };
-
   const register = async (userData) => {
     const res = await api.post('/auth/register', userData);
     if (res.data.success) {
@@ -157,7 +145,6 @@ export const AuthProvider = ({ children }) => {
         token,
         loading,
         login,
-        googleLogin,
         register,
         logout,
         loadDemoRole,

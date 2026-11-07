@@ -77,7 +77,7 @@ export default function AdminDashboard() {
     <div className="flex-1 pb-16 bg-[#F8F8FA]">
       <Header title="Admin Governance Dashboard" />
 
-      <main className="max-w-7xl mx-auto px-6 pt-8 space-y-6">
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 pt-8 space-y-6">
         
         {/* Welcome Hero Banner */}
         <div className="p-6 rounded-2xl bg-white border border-[#E3E3E7] shadow-card flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -91,19 +91,19 @@ export default function AdminDashboard() {
             </p>
           </div>
 
-          <div className="flex items-center space-x-2.5">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full sm:w-auto">
             <Link
               to="/dashboard/approvals"
-              className="px-4 py-2.5 rounded-xl bg-[#7764B8] hover:bg-[#6653A5] text-white font-semibold text-xs shadow-subtle flex items-center space-x-1.5 transition-all"
+              className="w-full sm:w-auto min-h-[42px] px-4 py-2.5 rounded-xl bg-[#7764B8] hover:bg-[#6653A5] text-white font-semibold text-xs shadow-subtle flex items-center justify-center space-x-1.5 transition-all text-center"
             >
-              <Lock className="w-3.5 h-3.5" />
+              <Lock className="w-3.5 h-3.5 shrink-0" />
               <span>Admin Approval Gate</span>
             </Link>
             <Link
               to="/dashboard/team"
-              className="px-4 py-2.5 rounded-xl bg-white hover:bg-[#F8F8FA] border border-[#E3E3E7] text-[#171717] font-semibold text-xs transition-colors flex items-center space-x-1.5"
+              className="w-full sm:w-auto min-h-[42px] px-4 py-2.5 rounded-xl bg-white hover:bg-[#F8F8FA] border border-[#E3E3E7] text-[#171717] font-semibold text-xs transition-colors flex items-center justify-center space-x-1.5 text-center"
             >
-              <Users className="w-3.5 h-3.5 text-[#7764B8]" />
+              <Users className="w-3.5 h-3.5 text-[#7764B8] shrink-0" />
               <span>Manage Users</span>
             </Link>
           </div>

@@ -20,8 +20,8 @@ export default function IntentLockPage() {
       if (selectedStatus) params.status = selectedStatus;
 
       const res = await api.get('/intent-lock', { params });
-      if (res.data.success) {
-        setIntentLocks(res.data.intentLocks);
+      if (res.data?.success) {
+        setIntentLocks(res.data.intentLocks || []);
       }
     } catch (err) {
       console.warn('Intent-lock fetch:', err.message);
@@ -31,35 +31,34 @@ export default function IntentLockPage() {
   };
 
   return (
-    <div className="flex-1 pb-16">
+    <div className="flex-1 pb-16 bg-[#F8F8FA]">
       <Header title="Intent-Lock Rewriting Studio" />
 
-      <main className="max-w-7xl mx-auto px-6 pt-8 space-y-6">
-        
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 pt-8 space-y-6">
         {/* Banner */}
-        <div className="p-6 rounded-2xl bg-gradient-to-r from-[#111A33] via-slate-900 to-[#0A1024] border border-slate-800 space-y-2 shadow-card">
+        <div className="p-6 rounded-2xl bg-white border border-[#E3E3E7] shadow-card space-y-2">
           <div className="flex items-center space-x-2">
-            <Sparkles className="w-5 h-5 text-teal-400" />
-            <h2 className="text-xl font-bold text-white">Signature Innovation #2: Intent-Lock Rewriting Studio</h2>
-            <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-teal-500/20 text-teal-300 border border-teal-500/30">
+            <Sparkles className="w-5 h-5 text-[#7764B8]" />
+            <h2 className="text-xl font-bold text-[#171717]">Intent-Lock Rewriting Studio</h2>
+            <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-[#F0ECF8] text-[#7764B8] border border-[#B8AED4] font-bold">
               Preserve Creator Voice
             </span>
           </div>
-          <p className="text-xs text-slate-300 leading-relaxed max-w-3xl">
+          <p className="text-xs text-[#666666] leading-relaxed max-w-3xl">
             Generic AI rewrites wipe out the creator's punchy headline and persuasive hook. Intent-Lock extracts marketing goals, target audience, and call-to-action first—then surgically swaps ONLY the non-compliant facts or banned words, calculating a verified Intent Preservation Score.
           </p>
         </div>
 
-        {/* Filter bar */}
-        <div className="flex items-center space-x-2 text-xs">
-          {['', 'Pending', 'Accepted', 'Edited', 'Dismissed'].map(st => (
+        {/* Filter bar - with horizontal overflow scroll on small screens */}
+        <div className="flex items-center space-x-2 text-xs overflow-x-auto pb-1 max-w-full">
+          {['', 'Pending', 'Accepted', 'Edited', 'Dismissed'].map((st) => (
             <button
               key={st}
               onClick={() => setSelectedStatus(st)}
-              className={`px-3 py-1.5 rounded-lg font-medium whitespace-nowrap transition-colors ${
+              className={`px-3 py-1.5 rounded-xl font-semibold whitespace-nowrap transition-all text-xs ${
                 selectedStatus === st
-                  ? 'bg-teal-500 text-slate-950 font-bold'
-                  : 'bg-[#0E1629] text-slate-400 hover:text-white border border-slate-800'
+                  ? 'bg-[#7764B8] text-white shadow-xs'
+                  : 'bg-white text-[#666666] hover:text-[#171717] border border-[#E3E3E7]'
               }`}
             >
               {st ? `${st} Suggestions` : 'All Suggestions'}
@@ -70,11 +69,11 @@ export default function IntentLockPage() {
         {/* List of Intent Lock items */}
         <div className="space-y-6">
           {intentLocks.length === 0 ? (
-            <div className="p-12 text-center text-slate-400 bg-[#0E1629] rounded-2xl border border-slate-800">
-              No Intent-Lock suggestions found. Run AI Brand Review on a campaign to populate suggestions.
+            <div className="p-12 text-center text-[#666666] bg-white rounded-2xl border border-[#E3E3E7] shadow-card text-xs">
+              No Intent-Lock suggestions found. Run a Compliance Scan on a campaign to populate suggestions.
             </div>
           ) : (
-            intentLocks.map(item => (
+            intentLocks.map((item) => (
               <IntentLockDiff
                 key={item._id}
                 item={item}
@@ -83,9 +82,7 @@ export default function IntentLockPage() {
             ))
           )}
         </div>
-
       </main>
     </div>
   );
 }
-

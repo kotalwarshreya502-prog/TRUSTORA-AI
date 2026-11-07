@@ -88,46 +88,64 @@ export default function LandingPage() {
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.3 }}
-          className="mt-10 flex flex-col items-center justify-center space-y-4"
+          className="mt-10 flex flex-col items-center justify-center space-y-6 w-full max-w-2xl mx-auto px-4"
         >
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-4 w-full sm:w-auto">
+          {/* Primary Action Buttons */}
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-3.5 w-full">
             <Link
               to={isAuthenticated ? getRoleRedirectPath(user?.role) : "/register"}
-              className="w-full sm:w-auto px-7 py-3 rounded-xl bg-[#7764B8] hover:bg-[#6653A5] text-white font-semibold text-sm shadow-subtle flex items-center justify-center space-x-2 transition-all"
+              className="w-full sm:w-auto min-w-[210px] min-h-[48px] px-7 py-3.5 rounded-xl bg-[#7764B8] hover:bg-[#6653A5] active:scale-[0.99] text-white font-semibold text-sm shadow-subtle flex items-center justify-center space-x-2 transition-all"
             >
-              <span>{isAuthenticated ? `Enter ${user?.role || ''} Dashboard` : "Get Started Free"}</span>
-              <ArrowRight className="w-4 h-4" />
+              <span className="truncate">{isAuthenticated ? `Enter ${user?.role || ''} Dashboard` : "Get Started Free"}</span>
+              <ArrowRight className="w-4 h-4 shrink-0" />
             </Link>
 
             <button
+              type="button"
               onClick={() => handleLaunchDemo('Admin')}
               disabled={demoLoading}
-              className="w-full sm:w-auto px-7 py-3 rounded-xl bg-white hover:bg-[#F0ECF8] border border-[#E3E3E7] hover:border-[#B8AED4] text-[#171717] font-semibold text-sm shadow-subtle flex items-center justify-center space-x-2 transition-all"
+              className="w-full sm:w-auto min-w-[210px] min-h-[48px] px-7 py-3.5 rounded-xl bg-white hover:bg-[#F0ECF8] active:scale-[0.99] border border-[#E3E3E7] hover:border-[#B8AED4] text-[#171717] font-semibold text-sm shadow-subtle flex items-center justify-center space-x-2 transition-all disabled:opacity-60 cursor-pointer"
             >
-              <Sparkles className="w-4 h-4 text-[#7764B8]" />
-              <span>{demoLoading && loadingRole === 'Admin' ? 'Launching Admin Demo...' : 'Instant Admin Demo'}</span>
+              <Sparkles className="w-4 h-4 text-[#7764B8] shrink-0" />
+              <span className="truncate">{demoLoading && loadingRole === 'Admin' ? 'Launching Admin Demo...' : 'Instant Admin Demo'}</span>
             </button>
           </div>
 
-          {/* Quick Evaluator Role Portals */}
-          <div className="pt-2 flex flex-wrap items-center justify-center gap-2 text-xs">
-            <span className="text-[#666666] font-medium mr-1">Evaluator 1-Click:</span>
-            {[
-              { role: 'Admin', color: 'text-[#7764B8] border-[#B8AED4]' },
-              { role: 'Manager', color: 'text-[#7764B8] border-[#B8AED4]' },
-              { role: 'Reviewer', color: 'text-[#E6A23C] border-[#FDE1B3]' },
-              { role: 'Creator', color: 'text-[#378748] border-[#C5E4C7]' },
-            ].map((r) => (
-              <button
-                key={r.role}
-                onClick={() => handleLaunchDemo(r.role)}
-                disabled={demoLoading}
-                className={`px-3 py-1 rounded-lg bg-white hover:bg-[#F8F8FA] border text-xs font-semibold shadow-xs transition-all flex items-center space-x-1 ${r.color}`}
-              >
-                <span>{demoLoading && loadingRole === r.role ? 'Loading...' : `${r.role} Dashboard`}</span>
-                <ChevronRight className="w-3 h-3" />
-              </button>
-            ))}
+          {/* Quick Evaluator Role Portals Card */}
+          <div className="w-full pt-4 border-t border-[#E3E3E7]/80 flex flex-col items-center space-y-3">
+            <div className="flex items-center space-x-2 text-center">
+              <span className="text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-[#666666]">
+                Evaluator 1-Click Role Portals
+              </span>
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#E1F0E2] text-[#378748] border border-[#C5E4C7]">
+                Live Instant Demo
+              </span>
+            </div>
+
+            {/* Responsive Grid: 1 col on mobile, 2 cols on tablet, 4 cols on desktop */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 w-full">
+              {[
+                { role: 'Admin', color: 'text-[#7764B8] border-[#B8AED4] hover:bg-[#F0ECF8] hover:border-[#7764B8]', desc: 'Executive' },
+                { role: 'Manager', color: 'text-[#7764B8] border-[#B8AED4] hover:bg-[#F0ECF8] hover:border-[#7764B8]', desc: 'Signatory' },
+                { role: 'Reviewer', color: 'text-[#E6A23C] border-[#FDE1B3] hover:bg-[#FFF7E8] hover:border-[#E6A23C]', desc: 'Inspector' },
+                { role: 'Creator', color: 'text-[#378748] border-[#C5E4C7] hover:bg-[#E1F0E2] hover:border-[#378748]', desc: 'Campaign' },
+              ].map((r) => (
+                <button
+                  key={r.role}
+                  type="button"
+                  onClick={() => handleLaunchDemo(r.role)}
+                  disabled={demoLoading}
+                  className={`w-full min-h-[46px] px-4 py-2.5 rounded-xl bg-white border text-xs font-semibold shadow-xs transition-all flex items-center justify-between sm:justify-center space-x-2 disabled:opacity-60 cursor-pointer active:scale-[0.98] ${r.color}`}
+                >
+                  <span className="flex items-center space-x-1.5 truncate">
+                    <span className="font-bold">{r.role}</span>
+                    <span className="font-medium text-[#666666] hidden sm:inline">•</span>
+                    <span>Dashboard</span>
+                  </span>
+                  <ChevronRight className="w-4 h-4 shrink-0 opacity-80" />
+                </button>
+              ))}
+            </div>
           </div>
         </motion.div>
 
@@ -377,17 +395,18 @@ export default function LandingPage() {
               Start your free compliance audit today. Protect brand reputation, ensure legal truth, and publish with complete digital confidence.
             </p>
           </div>
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2 w-full max-w-md mx-auto">
             <Link
               to="/register"
-              className="px-6 py-3 rounded-xl bg-[#7764B8] hover:bg-[#6653A5] text-white font-semibold text-xs shadow-subtle flex items-center space-x-1.5 transition-all"
+              className="w-full sm:w-auto min-h-[46px] px-6 py-3 rounded-xl bg-[#7764B8] hover:bg-[#6653A5] text-white font-semibold text-xs shadow-subtle flex items-center justify-center space-x-1.5 transition-all"
             >
               <span>Create Creator Account</span>
-              <ArrowRight className="w-4 h-4" />
+              <ArrowRight className="w-4 h-4 shrink-0" />
             </Link>
             <button
+              type="button"
               onClick={() => handleLaunchDemo('Admin')}
-              className="px-6 py-3 rounded-xl bg-white hover:bg-[#F8F8FA] border border-[#E3E3E7] text-[#171717] font-semibold text-xs transition-all shadow-subtle"
+              className="w-full sm:w-auto min-h-[46px] px-6 py-3 rounded-xl bg-white hover:bg-[#F8F8FA] border border-[#E3E3E7] hover:border-[#B8AED4] text-[#171717] font-semibold text-xs transition-all shadow-subtle flex items-center justify-center cursor-pointer"
             >
               <span>Instant Evaluator Demo</span>
             </button>
