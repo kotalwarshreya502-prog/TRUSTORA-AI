@@ -78,8 +78,35 @@ export const compareWebsiteAndPoster = ({
   // ─────────────────────────────────────────────────────────────
   let brandNameStatus = 'Match';
   let brandNameDiff = '';
+  const hasNoPosterText = !posterData.rawText || posterData.rawText.trim().length < 3;
 
-  if (isBrandMismatch) {
+  if (hasNoPosterText) {
+    brandNameStatus = 'Needs_Verification';
+    brandNameDiff = `Poster creative contains no readable typography or brandmarks. Visual review required to confirm brand affiliation with "${websiteData.brandName}".`;
+    proofCards.push({
+      issueId: nextIssueId(),
+      title: 'Unverified Brand Identity: No Readable Text or Brandmark Detected on Poster',
+      category: 'brand_name_mismatch',
+      severity: 'Medium',
+      posterEvidence: {
+        text: 'No readable typography, slogans, or optical character strings detected on canvas.',
+        visualSnippet: '(No Text Detected)',
+        location: 'Full Creative Canvas',
+      },
+      websiteEvidence: {
+        text: `Official Registered Corporate Entity: "${websiteData.brandName}" (${websiteData.legalName || websiteData.brandName})`,
+        sourceUrl: websiteData.contactInfo?.websiteUrl || '',
+        section: 'Corporate Registry & DOM Identity',
+      },
+      extractedPosterText: '(No text detected on poster)',
+      verifiedWebsiteInfo: `${websiteData.brandName} (${websiteData.legalName || 'Official Trademark'})`,
+      relevantKbReference: 'CP-ENT-001 / Corporate Brand Identity Governance',
+      explanation: `The uploaded advertising creative does not contain readable optical text, brand typography, or registered slogans. Without readable text or an official vector brandmark, the creative cannot be automatically matched against website facts and requires manual inspection.`,
+      suggestedCorrection: `Ensure official brand typography, approved campaign copy, and registered brandmarks for "${websiteData.brandName}" are present on final advertising assets.`,
+      confidenceScore: 0.95,
+      verificationStatus: 'Needs_Verification',
+    });
+  } else if (isBrandMismatch) {
     brandNameStatus = 'Mismatch';
     brandNameDiff = `Poster promotes "${posterData.brandName}" while official website belongs to "${websiteData.brandName}". Publishing competitor creative under wrong brand governance is a critical violation.`;
     proofCards.push({
@@ -111,7 +138,7 @@ export const compareWebsiteAndPoster = ({
     type: 'incorrect_brand_name',
     title: 'Brand Entity Consistency',
     status: brandNameStatus,
-    severity: brandNameStatus === 'Mismatch' ? 'Critical' : 'Low',
+    severity: brandNameStatus === 'Mismatch' ? 'Critical' : (brandNameStatus === 'Needs_Verification' ? 'Medium' : 'Low'),
     difference: brandNameDiff || `Brand entity aligned with official registered brand (${websiteData.brandName}).`,
   });
 
@@ -120,9 +147,12 @@ export const compareWebsiteAndPoster = ({
   // ─────────────────────────────────────────────────────────────
   let logoStatus = 'Match';
   let logoDiff = '';
-  const hasLogoMismatch = isBrandMismatch || (posterData.logoDetected === false && Boolean(websiteData.officialLogoUrl));
+  const hasLogoMismatch = !hasNoPosterText && (isBrandMismatch || (posterData.logoDetected === false && Boolean(websiteData.officialLogoUrl)));
 
-  if (hasLogoMismatch) {
+  if (hasNoPosterText) {
+    logoStatus = 'Needs_Verification';
+    logoDiff = 'No recognizable logo or brandmark detected on textless creative.';
+  } else if (hasLogoMismatch) {
     logoStatus = 'Mismatch';
     logoDiff = isBrandMismatch
       ? `Poster features ${posterData.brandName} trademarked brandmark instead of official ${websiteData.brandName} logo.`
@@ -876,6 +906,14 @@ export const compareWebsiteAndPoster = ({
       confidenceScore: 0.50,
       verificationStatus: 'Needs_Manual_Review',
     });
+  } else if (hasNoPosterText) {
+    detectedIssuesSummary.push({
+      type: 'ocr_quality',
+      title: 'Poster Typography & Content',
+      status: 'Needs_Verification',
+      severity: 'Low',
+      difference: 'Submitted creative does not contain text or slogans (visual-only creative).',
+    });
   }
 
   // ─────────────────────────────────────────────────────────────
@@ -884,7 +922,7 @@ export const compareWebsiteAndPoster = ({
   const sideBySideComparison = {
     brandName: {
       website: websiteData.brandName || 'Official Registered Trademark',
-      poster: posterData.brandName || 'Detected on Creative',
+      poster: posterData.brandName || (hasNoPosterText ? '(No text detected on poster)' : 'Detected on Creative'),
       status: brandNameStatus,
     },
     logo: {
@@ -894,7 +932,7 @@ export const compareWebsiteAndPoster = ({
     },
     productDetails: {
       website: (websiteData.categories || []).slice(0, 3).join(', ') || 'Official Catalog Items',
-      poster: (posterData.products || []).slice(0, 3).join(', ') || 'No products detected',
+      poster: (posterData.products || []).slice(0, 3).join(', ') || (hasNoPosterText ? 'No products on poster' : 'No products detected'),
       status: productStatus,
     },
     price: {
@@ -909,12 +947,12 @@ export const compareWebsiteAndPoster = ({
     },
     contactInfo: {
       website: websiteSupport || websiteData.contactInfo?.email || 'Support Directory',
-      poster: posterSupport || 'Not on poster',
+      poster: posterSupport || (hasNoPosterText ? 'No contact on poster' : 'Not on poster'),
       status: contactStatus,
     },
     websiteUrl: {
       website: websiteData.contactInfo?.websiteUrl || 'Official Domain',
-      poster: (posterData.urls || [])[0] || 'No URL printed on poster',
+      poster: (posterData.urls || [])[0] || (hasNoPosterText ? 'No URL on poster' : 'No URL printed on poster'),
       status: urlStatus,
     },
     brandColors: {

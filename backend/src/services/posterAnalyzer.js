@@ -1,5 +1,6 @@
 import { createWorker } from 'tesseract.js';
 import fs from 'fs';
+import axios from 'axios';
 
 /**
  * TRUSTORA AI - Multi-Modal Poster Analysis Engine (Computer Vision & OCR)
@@ -74,6 +75,12 @@ export const analyzePosterAsset = async ({
     (filePath && filePath.toLowerCase().endsWith('.pdf')) ||
     (fileName && fileName.toLowerCase().endsWith('.pdf'));
 
+  const hasImageOrFile = Boolean(
+    (filePath && fs.existsSync(filePath)) ||
+    fileBuffer ||
+    (posterUrl && typeof posterUrl === 'string' && posterUrl.startsWith('http'))
+  );
+
   // ─── ATTEMPT 1: PDF Document Stream Extraction ──────────────────────────
   if (isPdf) {
     console.log('[PosterAnalyzer] Document is PDF format. Extracting text streams...');
@@ -95,9 +102,12 @@ export const analyzePosterAsset = async ({
       });
       const { data } = await worker.recognize(filePath);
       await worker.terminate();
-      rawText = data.text || '';
+      const detected = (data.text || '').trim();
+      const alphaCount = (detected.match(/[a-zA-Z0-9]/g) || []).length;
+      rawText = alphaCount >= 3 ? detected : '';
       ocrSource = 'tesseract_file';
-      console.log(`[PosterAnalyzer] OCR file success. Extracted ${rawText.length} characters.`);
+      ocrFailed = false;
+      console.log(`[PosterAnalyzer] OCR file complete. Extracted ${rawText.length} characters (alpha: ${alphaCount}).`);
     } catch (ocrErr) {
       console.error('[PosterAnalyzer] Tesseract file OCR failed:', ocrErr.message);
       ocrFailed = true;
@@ -112,26 +122,56 @@ export const analyzePosterAsset = async ({
       const worker = await createWorker('eng', 1, { logger: () => {} });
       const { data } = await worker.recognize(fileBuffer);
       await worker.terminate();
-      rawText = data.text || '';
+      const detected = (data.text || '').trim();
+      const alphaCount = (detected.match(/[a-zA-Z0-9]/g) || []).length;
+      rawText = alphaCount >= 3 ? detected : '';
       ocrSource = 'tesseract_buffer';
+      ocrFailed = false;
+      console.log(`[PosterAnalyzer] OCR buffer complete. Extracted ${rawText.length} characters.`);
     } catch (err) {
       console.error('[PosterAnalyzer] Buffer OCR failed:', err.message);
       ocrFailed = true;
+      rawText = '';
     }
   }
 
-  // ─── ATTEMPT 3: Preset demo text (only when explicit preset requested) ────
-  if (!rawText && samplePresetKey) {
+  // ─── ATTEMPT 4: Download remote posterUrl and run OCR on image ───────────
+  if (!rawText && !isPdf && !filePath && !fileBuffer && posterUrl && typeof posterUrl === 'string' && posterUrl.startsWith('http')) {
+    try {
+      console.log(`[PosterAnalyzer] Downloading remote poster image: ${posterUrl}`);
+      const res = await axios.get(posterUrl, { responseType: 'arraybuffer', timeout: 15000 });
+      const buf = Buffer.from(res.data);
+      const worker = await createWorker('eng', 1, { logger: () => {} });
+      const { data } = await worker.recognize(buf);
+      await worker.terminate();
+      const detected = (data.text || '').trim();
+      const alphaCount = (detected.match(/[a-zA-Z0-9]/g) || []).length;
+      rawText = alphaCount >= 3 ? detected : '';
+      ocrSource = 'tesseract_url';
+      ocrFailed = false;
+      console.log(`[PosterAnalyzer] OCR remote URL complete. Extracted ${rawText.length} characters (alpha: ${alphaCount}).`);
+    } catch (urlErr) {
+      console.warn(`[PosterAnalyzer] Could not run OCR on posterUrl:`, urlErr.message);
+      ocrSource = 'tesseract_url';
+      ocrFailed = false;
+      rawText = '';
+    }
+  }
+
+  // ─── ATTEMPT 5: Preset demo text ONLY if NO image/file was provided ──────
+  // CRITICAL: NEVER substitute preset demo text when an image or file is scanned!
+  if (!rawText && !hasImageOrFile && samplePresetKey) {
     rawText = buildPresetText(samplePresetKey, companyNameHint);
     ocrSource = 'preset_demo';
     ocrFailed = false;
   }
 
-  // ─── FALLBACK: empty text with failure flag ──────────────────────────────
+  // ─── FINAL SANITIZATION: empty text handling ─────────────────────────────
   if (!rawText || rawText.trim().length === 0) {
     rawText = '';
-    ocrFailed = true;
-    ocrSource = 'failed';
+    if (!ocrSource || ocrSource === 'none') {
+      ocrSource = hasImageOrFile ? (filePath ? 'tesseract_file' : 'tesseract_url') : 'no_poster';
+    }
   }
 
   // ─── COMPREHENSIVE ENTITY & COGNITIVE EXTRACTIONS ────────────────────────
@@ -201,7 +241,7 @@ const KNOWN_GLOBAL_BRANDS = [
 ];
 
 function extractBrandName(text, hint) {
-  if (!text) return hint || 'Unknown Brand';
+  if (!text || text.trim().length < 3) return '';
 
   // 1. If hint is provided and found in text, confirm hint
   if (hint && text.toLowerCase().includes(hint.toLowerCase().trim())) {
@@ -243,7 +283,7 @@ function extractBrandName(text, hint) {
     }
   }
 
-  return hint || 'Unknown Brand';
+  return '';
 }
 
 function extractHeadline(text) {
@@ -477,8 +517,8 @@ function estimateDominantColor(text, brandName) {
 }
 
 function detectLogoPresence(text, brandName) {
-  if (!text) return false;
-  if (brandName && brandName !== 'Unknown Brand') return true;
+  if (!text || text.trim().length < 3) return false;
+  if (brandName && brandName.trim().length > 0 && brandName !== 'Unknown Brand') return true;
   if (/logo|brand\s*mark|trademark|®|™/i.test(text)) return true;
   return false;
 }

@@ -27,7 +27,7 @@ export default function NewComplianceScanPage() {
   const [websiteUrl, setWebsiteUrl] = useState('https://technova.io');
   const [campaignName, setCampaignName] = useState('Q4 Global Enterprise Launch');
   const [campaignDescription, setCampaignDescription] = useState('Multi-channel pre-publication advertising poster review against official website.');
-  const [samplePresetKey, setSamplePresetKey] = useState('violations');
+  const [samplePresetKey, setSamplePresetKey] = useState('');
   const [posterFile, setPosterFile] = useState(null);
   const [posterPreview, setPosterPreview] = useState('https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=800');
   
@@ -103,7 +103,7 @@ export default function NewComplianceScanPage() {
         formData.append('samplePresetKey', '');
       } else {
         formData.append('posterUrl', posterPreview);
-        formData.append('samplePresetKey', samplePresetKey || 'violations');
+        formData.append('samplePresetKey', samplePresetKey || '');
       }
 
       // This now returns IMMEDIATELY with scanId (async processing begins in background)
@@ -330,9 +330,23 @@ export default function NewComplianceScanPage() {
 
             {/* Quick Presets for Demo Testing */}
             <div className="pt-2 border-t border-[#E3E3E7]">
-              <span className="text-[11px] font-semibold text-[#666666] block mb-2">
-                Or select an evaluation poster preset:
-              </span>
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-[11px] font-semibold text-[#666666]">
+                  Optional evaluation presets:
+                </span>
+                {samplePresetKey && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSamplePresetKey('');
+                      setPosterPreview('https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=800');
+                    }}
+                    className="text-[10px] text-[#7764B8] hover:underline font-semibold"
+                  >
+                    Clear Preset
+                  </button>
+                )}
+              </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
                 <button
                   type="button"
@@ -407,7 +421,7 @@ export default function NewComplianceScanPage() {
                 <span>Advertising Poster Preview</span>
               </span>
               <span className="trustora-badge-gray text-[10px]">
-                {samplePresetKey ? 'SAMPLE PRESET' : 'UPLOADED FILE'}
+                {samplePresetKey ? 'SAMPLE PRESET' : (posterFile ? 'UPLOADED FILE' : 'IMAGE PREVIEW')}
               </span>
             </h3>
 

@@ -29,6 +29,7 @@ backend/uploads/
 
 # Tesseract OCR training data (large binary, download at runtime)
 backend/eng.traineddata
+*.traineddata
 
 # Runtime / debug files
 backend/data_store.json

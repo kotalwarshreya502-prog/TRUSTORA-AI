@@ -909,10 +909,13 @@ export default function AnalysisResultsPage() {
                   {poster.rawText}
                 </pre>
               ) : (
-                <span className="text-[#666666] text-[11px]">No text detected on poster</span>
+                <div className="py-2 px-2.5 rounded-lg bg-[#EFEFF2] text-[#666666] text-[11px] font-medium flex items-center space-x-1.5">
+                  <FileText className="w-3.5 h-3.5 text-[#888888] flex-shrink-0" />
+                  <span>No readable text detected on poster (Visual-only creative)</span>
+                </div>
               )}
               <div className="flex items-center justify-between pt-1 border-t border-[#E3E3E7] text-[10px] text-[#666666]">
-                <span>Source: {poster.ocrSource === 'tesseract_file' ? 'Tesseract OCR (Real File)' : poster.ocrSource === 'preset_demo' ? 'Demo Preset' : poster.ocrSource || 'Unknown'}</span>
+                <span>Source: {poster.ocrSource === 'tesseract_file' ? 'Tesseract OCR (Real File)' : poster.ocrSource === 'tesseract_url' ? 'Tesseract OCR (Image URL)' : poster.ocrSource === 'preset_demo' ? 'Demo Preset' : poster.ocrSource || 'Optical Inspection'}</span>
                 <span>File: {scan.posterFileType || 'image/png'}</span>
               </div>
             </div>
