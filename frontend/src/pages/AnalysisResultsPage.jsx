@@ -949,7 +949,7 @@ export default function AnalysisResultsPage() {
                 </div>
               )}
               <div className="flex items-center justify-between pt-1 border-t border-[#E3E3E7] text-[10px] text-[#666666]">
-                <span>Source: {poster.ocrSource === 'tesseract_file' ? 'Tesseract OCR (Real File)' : poster.ocrSource === 'tesseract_url' ? 'Tesseract OCR (Image URL)' : poster.ocrSource === 'preset_demo' ? 'Demo Preset' : poster.ocrSource || 'Optical Inspection'}</span>
+                <span>Source: {poster.ocrSource === 'tesseract_file' ? 'Tesseract OCR (Uploaded File)' : poster.ocrSource === 'tesseract_base64' ? 'Tesseract OCR (Direct Stream)' : poster.ocrSource === 'tesseract_url' ? 'Tesseract OCR (Image URL)' : poster.ocrSource === 'tesseract_empty' ? 'Tesseract OCR (No Text Found)' : poster.ocrSource === 'preset_demo' ? 'Evaluation Preset' : poster.ocrSource || 'Optical Inspection'}</span>
                 <span>File: {scan.posterFileType || 'image/png'}</span>
               </div>
             </div>
@@ -1693,7 +1693,7 @@ export default function AnalysisResultsPage() {
                   <span className="trustora-badge-error text-[10px]">OCR Failed</span>
                 ) : (
                   <span className="trustora-badge-green text-[10px]">
-                    {poster.ocrSource === 'tesseract_file' ? 'Tesseract OCR' : poster.ocrSource === 'preset_demo' ? 'Demo Preset' : 'OCR Success'}
+                    {poster.ocrSource === 'tesseract_file' || poster.ocrSource === 'tesseract_base64' ? 'Tesseract OCR' : poster.ocrSource === 'tesseract_empty' ? 'Visual Scan (No Text)' : poster.ocrSource === 'preset_demo' ? 'Evaluation Preset' : 'OCR Success'}
                   </span>
                 )}
               </div>

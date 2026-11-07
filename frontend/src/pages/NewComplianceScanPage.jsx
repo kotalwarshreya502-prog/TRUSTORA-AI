@@ -76,6 +76,7 @@ export default function NewComplianceScanPage() {
   const [samplePresetKey, setSamplePresetKey] = useState('');
   const [posterFile, setPosterFile] = useState(null);
   const [posterPreview, setPosterPreview] = useState('');
+  const [isDragging, setIsDragging] = useState(false);
   
   const [loading, setLoading] = useState(false);
   const [scanStep, setScanStep] = useState(0);
@@ -114,16 +115,41 @@ export default function NewComplianceScanPage() {
     } catch {}
   };
 
+  const processSelectedFile = (file) => {
+    if (!file) return;
+    setPosterFile(file);
+    setSamplePresetKey('');
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      setPosterPreview(reader.result);
+    };
+    reader.readAsDataURL(file);
+  };
+
   const handleFileChange = (e) => {
     const file = e.target.files[0];
-    if (file) {
-      setPosterFile(file);
-      setSamplePresetKey('');
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setPosterPreview(reader.result);
-      };
-      reader.readAsDataURL(file);
+    processSelectedFile(file);
+  };
+
+  const handleDragOver = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragging(true);
+  };
+
+  const handleDragLeave = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragging(false);
+  };
+
+  const handleDrop = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragging(false);
+    if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+      const file = e.dataTransfer.files[0];
+      processSelectedFile(file);
     }
   };
 
@@ -164,17 +190,32 @@ export default function NewComplianceScanPage() {
       formData.append('campaignName', campaignName);
       formData.append('campaignDescription', campaignDescription);
       
-      // If user uploaded a real poster file, NEVER pass demo preset
+      // Strict isolation between uploaded files and demo presets
       if (posterFile) {
         formData.append('posterFile', posterFile);
+        formData.append('posterFileName', posterFile.name);
+        if (posterPreview) {
+          formData.append('posterUrl', posterPreview);
+        }
         formData.append('samplePresetKey', '');
-      } else {
+        formData.append('isDemoPreset', 'false');
+      } else if (samplePresetKey) {
         formData.append('posterUrl', posterPreview);
-        formData.append('samplePresetKey', samplePresetKey || '');
+        formData.append('samplePresetKey', samplePresetKey);
+        formData.append('isDemoPreset', 'true');
+      } else if (posterPreview) {
+        formData.append('posterUrl', posterPreview);
+        formData.append('posterFileName', 'uploaded_poster.png');
+        formData.append('samplePresetKey', '');
+        formData.append('isDemoPreset', 'false');
       }
 
       // This now returns IMMEDIATELY with scanId (async processing begins in background)
-      const res = await api.post('/scans/submit', formData);
+      const res = await api.post('/scans/submit', formData, {
+        headers: {
+          'Content-Type': 'multipart/form-data',
+        },
+      });
 
       if (!res.data.success || !res.data.scan) {
         throw new Error(res.data.message || 'Scan creation failed');
@@ -369,8 +410,18 @@ export default function NewComplianceScanPage() {
             {/* Poster Upload Area */}
             <div>
               <label className="block text-[#171717] font-semibold mb-1.5 text-xs">Upload Advertising Poster</label>
-              <div className="border-2 border-dashed border-[#E3E3E7] hover:border-[#7764B8] rounded-2xl p-6 text-center space-y-2 bg-[#F8F8FA] transition-all">
-                <UploadCloud className="w-8 h-8 text-[#7764B8] mx-auto" />
+              <div
+                onDragOver={handleDragOver}
+                onDragEnter={handleDragOver}
+                onDragLeave={handleDragLeave}
+                onDrop={handleDrop}
+                className={`border-2 border-dashed rounded-2xl p-6 text-center space-y-2 transition-all ${
+                  isDragging
+                    ? 'border-[#7764B8] bg-[#F0ECF8]'
+                    : 'border-[#E3E3E7] hover:border-[#7764B8] bg-[#F8F8FA]'
+                }`}
+              >
+                <UploadCloud className={`w-8 h-8 mx-auto transition-colors ${isDragging ? 'text-[#6653A5] scale-110' : 'text-[#7764B8]'}`} />
                 <div className="text-xs text-[#171717] font-medium">
                   <label className="cursor-pointer text-[#7764B8] hover:text-[#6653A5] font-semibold underline">
                     Click to browse

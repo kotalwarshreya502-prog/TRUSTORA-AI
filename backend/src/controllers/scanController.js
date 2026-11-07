@@ -1,3 +1,5 @@
+import fs from 'fs';
+import path from 'path';
 import { ComplianceScan } from '../models/ComplianceScan.js';
 import { Campaign } from '../models/Campaign.js';
 import { CampaignAsset } from '../models/CampaignAsset.js';
@@ -209,7 +211,7 @@ const runBackgroundAnalysis = async (scanId, websiteUrl, companyName, posterUrl,
       action: 'SCAN_ANALYSIS_COMPLETED',
       entityType: 'ComplianceScan',
       entityId: scanId,
-      details: `Analysis complete for ${companyName}. Score: ${complianceScore}%. ${comparisonResults.proofCards?.length || 0} Proof Cards generated.`,
+      details: `Analysis complete for ${companyName}. Score: ${comparisonResults.complianceScore || 0}%. ${comparisonResults.proofCards?.length || 0} Proof Cards generated.`,
     }).catch(e => console.error('[AuditLog]', e.message));
 
   } catch (fatalErr) {
@@ -261,10 +263,45 @@ export const submitComplianceScan = async (req, res) => {
     const host = req.get('host');
     const protocol = req.protocol === 'https' || req.headers['x-forwarded-proto'] === 'https' ? 'https' : 'http';
     const serverBase = process.env.RENDER_EXTERNAL_URL || `${protocol}://${host}`;
-    const posterUrl = req.file ? `${serverBase}/uploads/${req.file.filename}` : (req.body.posterUrl || null);
-    const posterFileName = req.file ? req.file.originalname : (samplePresetKey === 'clean' ? 'Demo_Clean_Campaign.png' : (samplePresetKey ? 'Demo_Violations_Poster.png' : 'no-poster.png'));
-    const posterFileType = req.file ? req.file.mimetype : 'image/png';
-    const filePath = req.file ? req.file.path : null;
+    let posterUrl = req.file ? `${serverBase}/uploads/${req.file.filename}` : (req.body.posterUrl || null);
+    let posterFileName = req.file ? req.file.originalname : (req.body.posterFileName || '');
+    let posterFileType = req.file ? req.file.mimetype : 'image/png';
+    let filePath = req.file ? req.file.path : null;
+
+    // Base64 image extraction if posterUrl is data:image
+    if (!filePath && req.body.posterUrl && typeof req.body.posterUrl === 'string' && req.body.posterUrl.startsWith('data:image')) {
+      try {
+        const matches = req.body.posterUrl.match(/^data:image\/([a-zA-Z0-9+]+);base64,(.+)$/);
+        if (matches) {
+          const rawExt = matches[1].toLowerCase();
+          const ext = rawExt.includes('jpeg') ? '.jpg' : (rawExt.includes('png') ? '.png' : (rawExt.includes('webp') ? '.webp' : '.png'));
+          const filename = `${Date.now()}-uploaded_poster${ext}`;
+          const uploadsDir = path.resolve('uploads');
+          if (!fs.existsSync(uploadsDir)) {
+            fs.mkdirSync(uploadsDir, { recursive: true });
+          }
+          const targetPath = path.join(uploadsDir, filename);
+          fs.writeFileSync(targetPath, Buffer.from(matches[2], 'base64'));
+          filePath = targetPath;
+          posterUrl = `${serverBase}/uploads/${filename}`;
+          if (!posterFileName) posterFileName = `uploaded_poster${ext}`;
+          posterFileType = `image/${ext.replace('.', '')}`;
+        }
+      } catch (err) {
+        console.warn('[ScanController] Failed to write base64 poster to disk:', err.message);
+      }
+    }
+
+    const isExplicitDemoPreset = (req.body.isDemoPreset === 'true' || req.body.isDemoPreset === true) && !filePath && !req.file;
+    const finalPresetKey = isExplicitDemoPreset ? (samplePresetKey || '') : '';
+
+    if (!posterFileName) {
+      if (isExplicitDemoPreset) {
+        posterFileName = finalPresetKey === 'clean' ? 'Demo_Clean_Campaign.png' : 'Demo_Violations_Poster.png';
+      } else {
+        posterFileName = filePath ? path.basename(filePath) : 'uploaded_poster.png';
+      }
+    }
 
     const submitterName = req.user ? req.user.name : 'Guest';
     const submitterRole = req.user ? req.user.role : 'Creator';
@@ -334,7 +371,7 @@ export const submitComplianceScan = async (req, res) => {
         posterFileName,
         posterFileType,
         filePath,
-        samplePresetKey
+        finalPresetKey
       ).catch(err => {
         console.error(`[BackgroundAnalysis] Unhandled error for ${scanId}:`, err.message);
       });

@@ -78,7 +78,7 @@ export const analyzePosterAsset = async ({
   const hasImageOrFile = Boolean(
     (filePath && fs.existsSync(filePath)) ||
     fileBuffer ||
-    (posterUrl && typeof posterUrl === 'string' && posterUrl.startsWith('http'))
+    (posterUrl && typeof posterUrl === 'string' && (posterUrl.startsWith('http') || posterUrl.startsWith('data:image')))
   );
 
   // ─── ATTEMPT 1: PDF Document Stream Extraction ──────────────────────────
@@ -135,6 +135,30 @@ export const analyzePosterAsset = async ({
     }
   }
 
+  // ─── ATTEMPT 3b: Base64 data URI OCR (direct memory recognition) ────────
+  if (!rawText && !isPdf && !filePath && !fileBuffer && posterUrl && typeof posterUrl === 'string' && posterUrl.startsWith('data:image')) {
+    try {
+      console.log('[PosterAnalyzer] Running Tesseract OCR on base64 data URI in memory...');
+      const matches = posterUrl.match(/^data:image\/[a-zA-Z0-9+]+;base64,(.+)$/);
+      if (matches) {
+        const buf = Buffer.from(matches[1], 'base64');
+        const worker = await createWorker('eng', 1, { logger: () => {} });
+        const { data } = await worker.recognize(buf);
+        await worker.terminate();
+        const detected = (data.text || '').trim();
+        const alphaCount = (detected.match(/[a-zA-Z0-9]/g) || []).length;
+        rawText = alphaCount >= 3 ? detected : '';
+        ocrSource = 'tesseract_base64';
+        ocrFailed = false;
+        console.log(`[PosterAnalyzer] Base64 OCR complete. Extracted ${rawText.length} characters (alpha: ${alphaCount}).`);
+      }
+    } catch (b64Err) {
+      console.error('[PosterAnalyzer] Base64 OCR failed:', b64Err.message);
+      ocrFailed = true;
+      rawText = '';
+    }
+  }
+
   // ─── ATTEMPT 4: Download remote posterUrl and run OCR on image ───────────
   if (!rawText && !isPdf && !filePath && !fileBuffer && posterUrl && typeof posterUrl === 'string' && posterUrl.startsWith('http')) {
     try {
@@ -158,9 +182,10 @@ export const analyzePosterAsset = async ({
     }
   }
 
-  // ─── ATTEMPT 5: Preset demo text ONLY if NO image/file was provided ──────
-  // CRITICAL: NEVER substitute preset demo text when an image or file is scanned!
-  if (!rawText && !hasImageOrFile && samplePresetKey) {
+  // ─── ATTEMPT 5: Preset demo text ONLY if NO image/file was provided at all ──────
+  // CRITICAL: NEVER substitute preset demo text when an image, file, or URL is provided!
+  // If an uploaded poster has no text (e.g. abstract art or logo only), rawText MUST remain empty!
+  if (!rawText && !hasImageOrFile && !filePath && !fileBuffer && !posterUrl && samplePresetKey) {
     rawText = buildPresetText(samplePresetKey, companyNameHint);
     ocrSource = 'preset_demo';
     ocrFailed = false;
@@ -170,7 +195,7 @@ export const analyzePosterAsset = async ({
   if (!rawText || rawText.trim().length === 0) {
     rawText = '';
     if (!ocrSource || ocrSource === 'none') {
-      ocrSource = hasImageOrFile ? (filePath ? 'tesseract_file' : 'tesseract_url') : 'no_poster';
+      ocrSource = hasImageOrFile ? (filePath ? 'tesseract_file' : 'tesseract_empty') : 'no_poster';
     }
   }
 

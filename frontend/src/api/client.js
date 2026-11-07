@@ -68,6 +68,11 @@ api.interceptors.request.use(
     // Crucial: When sending FormData, delete Content-Type so browser sets boundary automatically
     if (config.data instanceof FormData) {
       delete config.headers['Content-Type'];
+      delete config.headers['content-type'];
+      if (config.headers.delete) {
+        config.headers.delete('Content-Type');
+        config.headers.delete('content-type');
+      }
     }
     return config;
   },
