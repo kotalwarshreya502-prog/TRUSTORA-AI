@@ -93,7 +93,7 @@ const runBackgroundAnalysis = async (scanId, websiteUrl, companyName, posterUrl,
         fileName: posterFileName,
         filePath,          // actual uploaded file path for real OCR
         fileMimeType: posterFileType,
-        samplePresetKey,
+        samplePresetKey: filePath ? '' : samplePresetKey,
         companyNameHint: companyName,
       });
       console.log(`[BackgroundAnalysis] Poster analysis complete for ${scanId}.`);

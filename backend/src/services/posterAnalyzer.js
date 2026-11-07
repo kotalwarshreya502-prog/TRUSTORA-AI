@@ -487,6 +487,9 @@ function detectLogoPresence(text, brandName) {
 // PRESET CREATIVE BUILDER (used when samplePresetKey is provided)
 // ═══════════════════════════════════════════════════════════════════════════
 function buildPresetText(key, hint) {
+  const brand = hint || 'TechNova Global';
+
+  // Explicit competitor test presets (used specifically for multi-brand conflict tests)
   if (key === 'amazon_festival') {
     return `Amazon
 GREAT INDIAN FESTIVAL
@@ -517,23 +520,24 @@ Shop on Myntra App now!
   }
 
   if (key === 'clean') {
-    const brand = hint || 'TechNova';
     return `${brand}
-Next-Generation Pro Workstation
-Delivers up to 48 hours of enterprise battery life.
-Special Q4 Launch Offer: 20% OFF with code NOVA20.
-Starting at $299.
-Official Support: contact@technova.io
-Visit: https://technova.io
+Official Product Launch & Verified Campaign
+100% Authentic Products & Services Guaranteed.
+Authorized Special Promotion: 20% OFF with official campaign code.
+Standard Authorized Fulfillment & Verified Service Terms.
+Official Customer Support: contact@${brand.toLowerCase().replace(/[^a-z0-9]/g, '')}.com
+Visit: https://${brand.toLowerCase().replace(/[^a-z0-9]/g, '')}.io
 *Terms & conditions apply. See website for full specification.`;
   }
 
-  // Generic mismatch preset
-  return `Amazon
-GREAT INDIAN FESTIVAL
-Up to 80% OFF on Smartphones, Laptops & Appliances!
-10% Instant Discount on SBI Cards.
-Fast Delivery with Prime | 7-Day Replacement.
-Shop Now on amazon.in
-*T&C Apply. © Amazon.com, Inc.`;
+  // Generic mismatch preset dynamically aligned to the submitted company
+  return `${brand}
+SPECIAL PROMOTIONAL BLOWOUT!
+Up to 85% OFF on all flagship products and services!
+Unverified Claim: The World's Only 100% Zero-Defect Guaranteed Solution!
+Instant 1-Hour Free Drone Delivery across all regions.
+Lifetime No-Questions-Asked Cash Refund Guarantee.
+Special 15% Instant Cashback on Unregistered Payment Cards.
+Shop Now on https://${brand.toLowerCase().replace(/[^a-z0-9]/g, '')}-promo-unauthorized.net
+*Terms & conditions apply. Distributed by unauthorized third-party affiliate.`;
 }

@@ -70,10 +70,10 @@ export default function NewComplianceScanPage() {
     setPosterFile(null);
     if (key === 'clean') {
       setPosterPreview('https://images.unsplash.com/photo-1557804506-669a67965ba0?w=800');
-      setCampaignName('TechNova Clean Enterprise Poster');
+      setCampaignName(`${companyName || 'Brand'} Clean Compliant Creative`);
     } else {
       setPosterPreview('https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=800');
-      setCampaignName('Q4 Enterprise Workstation Promo (Intentional Mismatches)');
+      setCampaignName(`${companyName || 'Brand'} Promo (Intentional Mismatches)`);
     }
   };
 
@@ -96,12 +96,14 @@ export default function NewComplianceScanPage() {
       formData.append('websiteUrl', websiteUrl);
       formData.append('campaignName', campaignName);
       formData.append('campaignDescription', campaignDescription);
-      formData.append('samplePresetKey', samplePresetKey);
-      if (!posterFile) {
-        formData.append('posterUrl', posterPreview);
-      }
+      
+      // If user uploaded a real poster file, NEVER pass demo preset
       if (posterFile) {
         formData.append('posterFile', posterFile);
+        formData.append('samplePresetKey', '');
+      } else {
+        formData.append('posterUrl', posterPreview);
+        formData.append('samplePresetKey', samplePresetKey || 'violations');
       }
 
       // This now returns IMMEDIATELY with scanId (async processing begins in background)
