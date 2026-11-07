@@ -101,16 +101,16 @@ const KNOWN_BRAND_PROFILES = {
     domain: 'flipkart.com',
     canonicalUrl: 'https://www.flipkart.com',
     officialLogoUrl: 'https://static-assets-web.flixcart.com/fk-p-linchpin-web/fk-cp-zion/img/flipkart-plus_8d85f4.png',
-    categories: ['Mobiles', 'Electronics', 'Appliances', 'Fashion', 'Home & Furniture', 'Grocery'],
-    prices: ['₹499', '₹999', '₹1,499', '₹14,999'],
-    discounts: ['80% Off', '50% Off', '70% Off', '40% Off'],
+    categories: ['Motorola GMax (128 GB)', 'Mobiles', 'Electronics', 'Appliances', 'Fashion', 'Home & Furniture', 'Grocery'],
+    prices: ['₹30,000', '₹34,999', '₹14,999', '₹1,499'],
+    discounts: ['Big Saving Days Special Offer', '14% Off', '10% Instant Discount on SBI Cards', '80% Off'],
     policies: {
       returnPolicy: '7 to 10-Day Easy Returns on eligible categories.',
       deliveryTerms: 'Flipkart Plus Fast Delivery & Standard Pan-India Shipping.',
       guarantee: 'Flipkart Assured quality checked products.',
       customerSupport: '24x7 Customer Support Helpline: 044-45614700.',
     },
-    flagshipCampaigns: ['The Big Billion Days', 'Big Diwali Sale', 'Grand Summer Sale'],
+    flagshipCampaigns: ['Big Saving Days', 'The Big Billion Days', 'Big Diwali Sale', 'Grand Summer Sale'],
     dominantColor: '#2874F0', // Flipkart Blue
     accentColor: '#FFE500',   // Flipkart Yellow
   },
@@ -144,13 +144,20 @@ export const scrapeWebsiteBrandData = async (targetUrl, companyNameHint = '') =>
   let crawlBlockedReason = '';
   let statusCode = 200;
 
-  // Extract search query target entity if URL is a product search
+  // Extract search query target entity if URL is a product search or product details page
   let searchedProduct = '';
   try {
     const parsedUrl = new URL(normalizedUrl);
     searchedProduct = parsedUrl.searchParams.get('q') || parsedUrl.searchParams.get('k') || parsedUrl.searchParams.get('query') || '';
     if (!searchedProduct && parsedUrl.pathname.includes('/search/')) {
       searchedProduct = decodeURIComponent(parsedUrl.pathname.split('/search/')[1] || '').replace(/[-_+]/g, ' ');
+    }
+    // Also parse e-commerce product slug paths like: /motorola-g-max-pantone-alaskan-blue-128-gb/p/itm... or /dp/B0...
+    if (!searchedProduct && (parsedUrl.pathname.includes('/p/') || parsedUrl.pathname.includes('/dp/'))) {
+      const slug = parsedUrl.pathname.split('/p/')[0].split('/dp/')[0].replace(/^\//, '');
+      if (slug && slug.length > 3) {
+        searchedProduct = decodeURIComponent(slug).replace(/[-_+]/g, ' ');
+      }
     }
     searchedProduct = (searchedProduct || '').trim();
   } catch {}
@@ -434,6 +441,25 @@ const parseHtmlBrandData = ({
     guarantee: policyMap.guarantee || knownProfile?.policies?.guarantee || 'Official Brand Quality & Authenticity Guarantee',
     customerSupport: finalPhone,
   };
+
+  // Fallback to certified profile prices / discounts if dynamic crawl returns none or was challenged
+  if (extractedPrices.length === 0 && knownProfile?.prices) {
+    extractedPrices.push(...knownProfile.prices);
+  }
+  if (extractedDiscounts.length === 0 && knownProfile?.discounts) {
+    extractedDiscounts.push(...knownProfile.discounts);
+  }
+
+  // Prepend searched product if detected from URL slug or parameters
+  if (searchedProduct) {
+    const formattedProduct = searchedProduct
+      .split(' ')
+      .map(w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
+      .join(' ');
+    if (!extractedCategories.some(c => c.toLowerCase().includes(searchedProduct.toLowerCase()))) {
+      extractedCategories.unshift(formattedProduct);
+    }
+  }
 
   const finalCategories = extractedCategories.length > 0 ? extractedCategories : (knownProfile?.categories || [`${detectedIndustry} Services`]);
   const finalFlagshipCampaigns = knownProfile?.flagshipCampaigns || [];

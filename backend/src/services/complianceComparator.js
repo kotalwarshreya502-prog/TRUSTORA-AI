@@ -414,9 +414,19 @@ export const compareWebsiteAndPoster = ({
       verificationStatus: 'Verified_Mismatch',
     });
   } else {
-    const hasCategoryOverlap = posterProducts.some(p =>
-      websiteCategories.some(c => p.toLowerCase().includes(c.toLowerCase()) || c.toLowerCase().includes(p.toLowerCase()))
-    );
+    const normalizeProduct = (s) => (s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    const hasCategoryOverlap = posterProducts.some(p => {
+      const np = normalizeProduct(p);
+      return websiteCategories.some(c => {
+        const nc = normalizeProduct(c);
+        return (
+          (np.length >= 4 && nc.includes(np)) ||
+          (nc.length >= 4 && np.includes(nc)) ||
+          p.toLowerCase().includes(c.toLowerCase()) ||
+          c.toLowerCase().includes(p.toLowerCase())
+        );
+      });
+    });
     productStatus = hasCategoryOverlap ? 'Match' : 'Unable to Verify';
     productDiff = hasCategoryOverlap
       ? 'Advertised merchandise aligns with official catalog classification.'

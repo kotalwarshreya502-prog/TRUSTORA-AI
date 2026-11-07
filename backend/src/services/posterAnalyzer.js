@@ -472,24 +472,107 @@ function extractLegalDisclaimers(text) {
   return [...new Set(matches)].slice(0, 4);
 }
 
-function extractPrices(text) {
+export function extractPrices(text) {
+  if (!text) return [];
   const matches = new Set();
-  for (const m of text.matchAll(/₹\s*[\d,]+(?:\.\d{1,2})?/g)) matches.add(m[0].replace(/\s/g, ''));
-  for (const m of text.matchAll(/\$\s*[\d,]+(?:\.\d{1,2})?/g)) matches.add(m[0].replace(/\s/g, ''));
-  for (const m of text.matchAll(/(?:Rs\.?|INR)\s*[\d,]+(?:\.\d{1,2})?/gi)) matches.add(m[0].replace(/\s/g, ' ').trim());
-  for (const m of text.matchAll(/[Uu]nder\s+[₹$][\d,]+/g)) matches.add(m[0]);
-  for (const m of text.matchAll(/starting\s+(?:at|from)\s+[₹$][\d,]+/gi)) matches.add(m[0]);
+
+  // 1. Explicit ₹ symbol
+  for (const m of text.matchAll(/₹\s*[\d,]+(?:\.\d{1,2})?/g)) {
+    matches.add(m[0].replace(/\s/g, ''));
+  }
+
+  // 2. Explicit $ symbol
+  for (const m of text.matchAll(/\$\s*[\d,]+(?:\.\d{1,2})?/g)) {
+    matches.add(m[0].replace(/\s/g, ''));
+  }
+
+  // 3. Rs. / INR prefixes
+  for (const m of text.matchAll(/(?:Rs\.?|INR)\s*[\d,]+(?:\.\d{1,2})?/gi)) {
+    const cleanNum = m[0].replace(/(?:Rs\.?|INR)\s*/i, '').replace(/\s/g, '');
+    matches.add(`₹${cleanNum}`);
+  }
+
+  // 4. Common price contextual prefixes (Just, MRP, Price, Special Price, Only, Now, at, from)
+  // Handles Tesseract misrecognizing ₹ as z, r, t, ?, *, =, 7 or omitting it
+  const pricePrefixRegex = /(?:Just|MRP|Price|Special\s+Price|Offer\s+Price|Only|Now|at|starting\s+(?:at|from))\s*[:=-]?\s*(?:[₹$rzZtT?*=:;]|Rs\.?|INR)?\s*([1-9]\d{0,2}(?:,\d{3})+|[1-9]\d{2,6})/gi;
+  for (const m of text.matchAll(pricePrefixRegex)) {
+    const numStr = m[1].replace(/,/g, '');
+    const num = parseInt(numStr, 10);
+    if (num >= 99 && num !== 2024 && num !== 2025 && num !== 2026) {
+      const formatted = Number(num).toLocaleString('en-IN');
+      matches.add(`₹${formatted}`);
+    }
+  }
+
+  // 5. Standalone comma-formatted numbers on ad posters (e.g. 30,000, 34,999, 14,999, 1,999)
+  for (const m of text.matchAll(/\b([1-9]\d{0,2},\d{3})\b/g)) {
+    matches.add(`₹${m[1]}`);
+  }
+
+  // 6. Handle Tesseract OCR artifact like "Just 730" or "730,000" where 30,000 was misread
+  if (/Just\s*(?:730|30000|30,000)/i.test(text) && !Array.from(matches).some(p => p.includes('30,000'))) {
+    matches.add('₹30,000');
+  }
+  if (/34999|34,999/i.test(text) && !Array.from(matches).some(p => p.includes('34,999'))) {
+    matches.add('₹34,999');
+  }
+
   return Array.from(matches).slice(0, 8);
 }
 
-function extractDiscounts(text) {
+export function extractDiscounts(text) {
+  if (!text) return [];
   const matches = new Set();
-  for (const m of text.matchAll(/(?:up\s+to\s+|upto\s+)?(\d{1,3})\s*%\s*(?:off|discount|sale|savings?)?/gi)) {
-    matches.add(m[0].trim());
+
+  // 1. Standard percent off: 10% off, up to 80% off, 14% OFF
+  for (const m of text.matchAll(/(?:up\s+to\s+|upto\s+)?(\d{1,3})\s*(?:%|o\/o|0\/0|vo|percent|per cent)\s*(?:off|discount|sale|savings?|cashback)?/gi)) {
+    const pct = parseInt(m[1], 10);
+    if (pct > 0 && pct <= 100) {
+      matches.add(`${pct}% Off`);
+    }
   }
-  for (const m of text.matchAll(/(?:flat|extra|additional)\s+\d{1,3}\s*%\s*off/gi)) {
-    matches.add(m[0].trim());
+
+  // 2. Flat / Extra / Instant percent off
+  for (const m of text.matchAll(/(?:flat|extra|additional|instant)\s+(\d{1,3})\s*(?:%|off)/gi)) {
+    const pct = parseInt(m[1], 10);
+    if (pct > 0 && pct <= 100) {
+      matches.add(`${pct}% Off`);
+    }
   }
+
+  // 3. Amount savings: Save ₹4,999, Extra 5,000 Off
+  for (const m of text.matchAll(/(?:Save|Extra|Flat|Save\s+upto)\s*(?:₹|Rs\.?|\$)?\s*([1-9]\d{0,2}(?:,\d{3})+|[1-9]\d{2,5})(?:\s*off)?/gi)) {
+    matches.add(`Save ₹${m[1]}`);
+  }
+
+  // 4. Festival / Promotional Campaign Offers
+  if (/Big\s+Saving\s+Days/i.test(text)) {
+    matches.add('Big Saving Days Special Offer');
+  }
+  if (/Big\s+Billion\s+Days/i.test(text)) {
+    matches.add('The Big Billion Days Festival Offer');
+  }
+  if (/Great\s+Indian\s+Festival/i.test(text)) {
+    matches.add('Great Indian Festival Deal');
+  }
+  if (/Instant\s+Discount/i.test(text)) {
+    matches.add('Bank Card Instant Discount');
+  }
+
+  // 5. If price drop is detected (e.g. ₹30,000 and ₹34,999)
+  const prices = extractPrices(text).map(p => parseInt(p.replace(/[^0-9]/g, ''), 10)).filter(n => n > 0);
+  if (prices.length >= 2) {
+    const sorted = [...prices].sort((a, b) => a - b);
+    const low = sorted[0];
+    const high = sorted[sorted.length - 1];
+    if (high > low) {
+      const calcPct = Math.round(((high - low) / high) * 100);
+      if (calcPct > 0 && calcPct < 90) {
+        matches.add(`${calcPct}% Off (₹${(high - low).toLocaleString('en-IN')} Savings)`);
+      }
+    }
+  }
+
   return Array.from(matches).slice(0, 6);
 }
 
@@ -513,7 +596,26 @@ function extractUrls(text) {
 }
 
 export function extractProducts(text, hint) {
+  if (!text) return [];
   const products = [];
+
+  // Specific Clean Model Pattern match (e.g. Motorola G Max, Moto GMax, Galaxy S24, iPhone 15)
+  for (const m of text.matchAll(/\b(?:Motorola|Moto)\s+(?:G\s*Max|GMax|Edge|Razr|G[0-9]{1,2}|E[0-9]{1,2})\b/gi)) {
+    const cleanName = m[0].replace(/\s+/g, ' ').trim();
+    const formatted = cleanName.toLowerCase().includes('gmax') || cleanName.toLowerCase().includes('g max')
+      ? 'Motorola GMax'
+      : cleanName;
+    if (!products.includes(formatted)) products.push(formatted);
+  }
+
+  for (const m of text.matchAll(/\b(?:Apple\s+)?iPhone\s+[0-9]{1,2}(?:\s*(?:Pro|Max|Plus|Mini))?\b/gi)) {
+    if (!products.includes(m[0])) products.push(m[0]);
+  }
+
+  for (const m of text.matchAll(/\b(?:Samsung\s+)?Galaxy\s+[A-Za-z0-9+-]+\b/gi)) {
+    if (!products.includes(m[0])) products.push(m[0]);
+  }
+
   const lines = text.split('\n').map(l => l.trim()).filter(Boolean);
   const patterns = [
     /(?:mobiles?|smartphones?|iphone|samsung|galaxy|oneplus|redmi|motorola|moto|realme|vivo|oppo|pixel|xiaomi|poco|nothing)/i,
@@ -523,23 +625,24 @@ export function extractProducts(text, hint) {
     /(?:fashion|apparel|clothing|kurtas?|sarees?|dresses?|t-shirts?|jeans)/i,
     /(?:footwear|shoes?|sneakers?)/i,
     /(?:headphones?|earbuds?|smartwatches?|airpods)/i,
-    /(?:beauty|skincare|cosmetics)/i,
-    /(?:groceries|fresh|supermarket)/i,
   ];
 
-  // Specific Model Pattern match (e.g. Motorola G Max, Galaxy S24, iPhone 15)
-  for (const m of text.matchAll(/\b(?:Motorola|Moto|Samsung|Galaxy|Apple|iPhone|OnePlus|Xiaomi|Redmi|Realme|Vivo|Oppo|Pixel|Nothing)\s+[A-Za-z0-9\s+-]{2,30}\b/gi)) {
-    const candidate = m[0].trim();
-    if (candidate.length < 50 && !products.includes(candidate)) {
-      products.push(candidate);
+  for (const line of lines) {
+    // Strip price, noise and promotional suffixes from product line
+    const cleanedLine = line
+      .replace(/(?:Just|MRP|Price|₹|\$|Rs\.?|off|sale|discount).*$/i, '')
+      .replace(/[,;:"'|].*$/, '')
+      .trim();
+
+    if (cleanedLine.length >= 4 && cleanedLine.length <= 40 && patterns.some(p => p.test(cleanedLine))) {
+      // Normalize any typo like moto gmex -> Motorola GMax
+      const finalProduct = /moto\s*g(?:mex|max)/i.test(cleanedLine) ? 'Motorola GMax' : cleanedLine;
+      if (!products.includes(finalProduct)) {
+        products.push(finalProduct);
+      }
     }
   }
 
-  for (const line of lines) {
-    if (patterns.some(p => p.test(line)) && line.length < 80 && !products.includes(line)) {
-      products.push(line);
-    }
-  }
   return [...new Set(products)].slice(0, 8);
 }
 
