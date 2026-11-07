@@ -203,27 +203,40 @@ const KNOWN_GLOBAL_BRANDS = [
 function extractBrandName(text, hint) {
   if (!text) return hint || 'Unknown Brand';
 
-  // Check known brand regexes
+  // 1. If hint is provided and found in text, confirm hint
+  if (hint && text.toLowerCase().includes(hint.toLowerCase().trim())) {
+    return hint;
+  }
+
+  // 2. Extract brand from domain mentioned on poster (e.g. www.coursera.org -> Coursera, swiggy.com -> Swiggy)
+  const domainMatch = text.match(/(?:https?:\/\/)?(?:www\.)?([a-zA-Z0-9-]{3,30})\.(?:com|in|org|io|net|edu|co|ai|app)\b/i);
+  if (domainMatch && domainMatch[1]) {
+    const rawBrand = domainMatch[1];
+    return rawBrand.charAt(0).toUpperCase() + rawBrand.slice(1);
+  }
+
+  // 3. Extract from copyright / legal notices (e.g. © 2024 Spotify AB, © Starbucks Corporation)
+  const legalMatch = text.match(/(?:©|copyright)\s*(?:\d{4})?\s*,?\s*([A-Z][a-zA-Z0-9\s]{2,30}?)(?:,|\.|\n|Inc|Ltd|Pvt|Corp|LLC|All rights)/i);
+  if (legalMatch && legalMatch[1] && legalMatch[1].trim().length > 2) {
+    return legalMatch[1].trim();
+  }
+
+  // 4. Check known brand regexes
   for (const b of KNOWN_GLOBAL_BRANDS) {
     if (b.regex.test(text)) {
       return b.name;
     }
   }
 
-  // If hint is found in text, confirm hint
-  if (hint && text.toLowerCase().includes(hint.toLowerCase())) {
-    return hint;
-  }
-
-  // Fallback to prominent uppercase line
+  // 5. Fallback to prominent uppercase line in top 4 lines
   const lines = text.split('\n').map(l => l.trim()).filter(Boolean);
-  for (const line of lines) {
+  for (const line of lines.slice(0, 5)) {
     if (
       line.length >= 3 &&
       line.length <= 35 &&
       !/[$₹%@*]/.test(line) &&
       !/^\d/.test(line) &&
-      !/(?:sale|offer|discount|off|flat|upto|terms|festival|special|now)/i.test(line) &&
+      !/(?:sale|offer|discount|off|flat|upto|terms|festival|special|now|free|shop|buy|order)/i.test(line) &&
       /[A-Z]/.test(line)
     ) {
       return line;
@@ -238,9 +251,9 @@ function extractHeadline(text) {
   const lines = text.split('\n').map(l => l.trim()).filter(Boolean);
 
   const headlinePatterns = [
+    /(?:festival|sale|drive|summit|conference|launch|special|days|week|month|admissions|camp|expo|celebration|blowout|promo|discount|initiative|challenge|bonanza|program|awards)/i,
     /(?:great\s+indian\s+festival|big\s+billion\s+days|big\s+fashion\s+festival|end\s+of\s+reason\s+sale)/i,
-    /(?:grand|mega|super|festive|diwali|summer|holiday|clearance|exclusive)\s+(?:sale|offer|days|festival|blowout|celebration)/i,
-    /(?:celebrate\s+with\s+savings|unbeatable\s+deals|huge\s+discounts)/i,
+    /(?:celebrate\s+with\s+savings|unbeatable\s+deals|huge\s+discounts|world-class|admissions\s+open)/i,
   ];
 
   for (const line of lines) {
@@ -251,27 +264,23 @@ function extractHeadline(text) {
 
   // Fallback to first line that looks like a title
   for (const line of lines) {
-    if (line.length > 8 && line.length < 60 && !/[$₹%@]/.test(line)) {
+    if (line.length > 8 && line.length < 75 && !/[$₹%@]/.test(line)) {
       return line;
     }
   }
-  return '';
+  return lines[0] || '';
 }
 
 function extractCampaignTheme(text) {
   if (!text) return '';
-  const campaigns = [
-    'Great Indian Festival',
-    'Amazon Prime Day',
-    'The Big Billion Days',
-    'Big Fashion Festival',
-    'End of Reason Sale',
-    'Super Value Days',
-    'Grand Festive Sale',
-    'Mega Electronics Days'
-  ];
-  for (const c of campaigns) {
-    if (new RegExp(c, 'i').test(text)) return c;
+  const lines = text.split('\n').map(l => l.trim()).filter(Boolean);
+
+  for (const line of lines) {
+    if (/(?:festival|sale|drive|summit|conference|launch|special|days|admissions|camp|expo|celebration|blowout|promo|initiative|challenge|bonanza)/i.test(line)) {
+      if (line.length >= 4 && line.length <= 60) {
+        return line;
+      }
+    }
   }
   return '';
 }
@@ -281,11 +290,17 @@ function extractCta(text) {
   const ctaPatterns = [
     /shop\s+now(?:\s+on\s+[a-z0-9.-]+)?/i,
     /buy\s+now(?:\s+on\s+[a-z0-9.-]+)?/i,
-    /download\s+(?:the\s+)?(?:amazon|myntra|flipkart)?\s*app/i,
-    /order\s+now/i,
-    /explore\s+(?:deals|more|collection)/i,
+    /order\s+now(?:\s+on\s+[a-z0-9.-]+)?/i,
+    /enroll\s+now/i,
+    /register\s+now/i,
+    /apply\s+now/i,
+    /book\s+(?:now|appointment|flight|stay)/i,
+    /download\s+(?:the\s+)?[a-z0-9\s.-]+app/i,
+    /explore\s+(?:deals|more|collection|courses|menu)/i,
     /visit\s+[a-z0-9.-]+/i,
-    /get\s+app/i,
+    /learn\s+more/i,
+    /get\s+started/i,
+    /contact\s+us/i,
   ];
   for (const pat of ctaPatterns) {
     const match = text.match(pat);

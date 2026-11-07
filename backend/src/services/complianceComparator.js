@@ -277,11 +277,9 @@ export const compareWebsiteAndPoster = ({
   const posterCta = posterData.cta || '';
 
   if (posterCta) {
-    const ctaDirectsToRival = isBrandMismatch || (
-      posterCta.toLowerCase().includes('amazon') && !wBrand.includes('amazon')
-    ) || (
-      posterCta.toLowerCase().includes('myntra') && !wBrand.includes('myntra')
-    );
+    const ctaLower = posterCta.toLowerCase();
+    const ctaMentionsOtherBrand = pBrand && !wBrand.includes(pBrand) && ctaLower.includes(pBrand);
+    const ctaDirectsToRival = isBrandMismatch || ctaMentionsOtherBrand;
 
     if (ctaDirectsToRival) {
       ctaStatus = 'Mismatch';
@@ -297,15 +295,15 @@ export const compareWebsiteAndPoster = ({
           location: 'Footer Action Button / Banner',
         },
         websiteEvidence: {
-          text: `Authorized Conversion Target: ${websiteData.brandName} App / ${websiteData.contactInfo?.websiteUrl}`,
+          text: `Authorized Conversion Target: ${websiteData.brandName} Portal / ${websiteData.contactInfo?.websiteUrl}`,
           sourceUrl: websiteData.contactInfo?.websiteUrl,
           section: 'Customer Conversion Funnel',
         },
         extractedPosterText: posterCta,
-        verifiedWebsiteInfo: `Shop on ${websiteData.brandName} App / ${websiteData.contactInfo?.websiteUrl}`,
+        verifiedWebsiteInfo: `Authorized conversion channel for ${websiteData.brandName} (${websiteData.contactInfo?.websiteUrl})`,
         relevantKbReference: 'CP-CTA-005 / Call-to-Action Governance',
-        explanation: `The action prompt "${posterCta}" instructs consumers to download or purchase on a competing platform rather than ${websiteData.brandName}'s official channels.`,
-        suggestedCorrection: `Update CTA to: "Shop on ${websiteData.brandName} App" or "Visit ${websiteData.contactInfo?.websiteUrl}".`,
+        explanation: `The action prompt "${posterCta}" instructs consumers to convert or transact on an unapproved external channel rather than ${websiteData.brandName}'s official properties.`,
+        suggestedCorrection: `Update CTA to point to official channels: "Visit ${websiteData.contactInfo?.websiteUrl}".`,
         confidenceScore: 0.96,
         verificationStatus: 'Verified_Mismatch',
       });
@@ -377,9 +375,11 @@ export const compareWebsiteAndPoster = ({
   if (deliveryClaims.length > 0) {
     const hasPrimeClaim = deliveryClaims.some(c => /prime/i.test(c));
     const hasDroneClaim = deliveryClaims.some(c => /drone|instant|1[-\s]hour/i.test(c));
-    const websiteDeliveryTerms = websiteData.policies?.deliveryTerms || websiteData.policies?.delivery || 'Standard Authorized Shipping';
+    const isServiceIndustry = /Education|Healthcare|Banking|Finance|Software|Technology|Hospitality/i.test(websiteData.industry || '');
+    const hasIncompatibleShipping = isServiceIndustry && deliveryClaims.some(c => /shipping|parcel|courier|drone|express\s+delivery/i.test(c));
+    const websiteDeliveryTerms = websiteData.policies?.deliveryTerms || websiteData.policies?.delivery || 'Standard Authorized Fulfillment';
 
-    if ((hasPrimeClaim && !wBrand.includes('amazon')) || hasDroneClaim || isBrandMismatch) {
+    if ((hasPrimeClaim && !wBrand.includes('amazon')) || hasDroneClaim || hasIncompatibleShipping || isBrandMismatch) {
       deliveryStatus = 'Mismatch';
       deliveryDiff = `Poster advertises "${deliveryClaims[0]}" which conflicts with official fulfillment capabilities on ${websiteData.brandName}.`;
       proofCards.push({
@@ -713,6 +713,34 @@ export const compareWebsiteAndPoster = ({
         confidenceScore: 0.90,
         verificationStatus: 'Verified_Mismatch',
       });
+    } else if (!isBrandMismatch && maxWebsiteDiscount === null && !websiteData.hasPublishedPricing && !websiteData.hasPublishedDiscounts) {
+      // The official website belongs to an industry that does not publish retail discount rate cards (Healthcare, Education, Enterprise SaaS)
+      // Do NOT generate a fake mismatch! Mark as Unable to Verify / Needs_Verification
+      priceStatus = 'Needs_Verification';
+      priceDiff = `Poster advertises a ${maxPosterDiscount}% promotional discount, but the official ${websiteData.brandName} website does not publish public consumer discount rate cards (${websiteData.industry || 'Non-retail service'}).`;
+      proofCards.push({
+        issueId: nextIssueId(),
+        title: 'Promotional Discount Unverified: Public Website Does Not Publish Retail Rate Card',
+        category: 'price_mismatch',
+        severity: 'Medium',
+        posterEvidence: {
+          text: `Poster advertises: Up to ${maxPosterDiscount}% OFF`,
+          visualSnippet: `${maxPosterDiscount}% OFF`,
+          location: 'Promotional Callout Badge',
+        },
+        websiteEvidence: {
+          text: `Official ${websiteData.brandName} (${websiteData.industry || 'Portal'}): No consumer discount rate card published`,
+          sourceUrl: websiteData.contactInfo?.websiteUrl,
+          section: 'Public Pricing & Commercial Information',
+        },
+        extractedPosterText: `Up to ${maxPosterDiscount}% OFF`,
+        verifiedWebsiteInfo: 'Unable to Verify: No consumer discount schedule published on official website',
+        relevantKbReference: 'CP-PRC-003 / Non-Retail Pricing Verification Framework',
+        explanation: `The creative claims a promotional discount of ${maxPosterDiscount}%. However, ${websiteData.brandName}'s official portal operates in the ${websiteData.industry || 'service'} sector and does not publish public discount tariffs. Verify discount terms with the commercial department.`,
+        suggestedCorrection: `Verify promotional discount authorization with ${websiteData.brandName} finance or remove discount badge.`,
+        confidenceScore: 0.85,
+        verificationStatus: 'Needs_Verification',
+      });
     }
   }
 
@@ -870,14 +898,14 @@ export const compareWebsiteAndPoster = ({
       status: productStatus,
     },
     price: {
-      website: (websiteData.prices || []).slice(0, 2).join(', ') || 'Official Catalog Pricing',
+      website: (websiteData.prices || []).slice(0, 2).join(', ') || (websiteData.hasPublishedPricing ? 'Official Published Pricing' : 'Custom / Unlisted Quotation'),
       poster: (posterData.prices || []).slice(0, 2).join(', ') || 'No prices on poster',
       status: priceStatus,
     },
     offers: {
-      website: (websiteData.discounts || []).slice(0, 2).join(', ') || 'Authorized Promotional Rate Card',
+      website: (websiteData.discounts || []).slice(0, 2).join(', ') || (websiteData.hasPublishedDiscounts ? 'Authorized Promotional Rate Card' : 'No Public Discount Listed'),
       poster: (posterData.discounts || []).slice(0, 2).join(', ') || 'No discounts detected',
-      status: maxPosterDiscount > 0 && isBrandMismatch ? 'Mismatch' : 'Match',
+      status: maxPosterDiscount > 0 && isBrandMismatch ? 'Mismatch' : (maxPosterDiscount > 0 && !websiteData.hasPublishedDiscounts ? 'Needs_Verification' : 'Match'),
     },
     contactInfo: {
       website: websiteSupport || websiteData.contactInfo?.email || 'Support Directory',
