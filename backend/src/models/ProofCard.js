@@ -35,7 +35,20 @@ const proofCardSchema = new mongoose.Schema({
       'marathi_translation',
       'cross_channel_conflict',
       'fact_ripple_outdated',
-      'missing_source'
+      'missing_source',
+      'brand_name_mismatch',
+      'incorrect_website_url',
+      'wrong_contact_info',
+      'spelling_mistake',
+      'unauthorized_claim',
+      'campaign_theme_mismatch',
+      'cta_mismatch',
+      'delivery_claims_mismatch',
+      'return_policy_mismatch',
+      'trademark_mismatch',
+      'product_catalog_mismatch',
+      'other',
+      'compliance_mismatch'
     ],
   },
   severity: {

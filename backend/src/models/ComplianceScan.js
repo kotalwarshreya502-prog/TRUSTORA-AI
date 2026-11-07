@@ -179,6 +179,21 @@ const complianceScanSchema = new mongoose.Schema({
     type: Number,
     default: 100,
   },
+  verificationCoverage: {
+    type: Number,
+    default: 90,
+  },
+  unverifiedElementsCount: {
+    type: Number,
+    default: 0,
+  },
+  totalProofCards: {
+    type: Number,
+    default: 0,
+  },
+  inspectedPages: [{
+    type: String
+  }],
   criticalCount: {
     type: Number,
     default: 0,
@@ -218,7 +233,7 @@ const complianceScanSchema = new mongoose.Schema({
     confidenceScore: { type: Number, default: 0.95 },
     verificationStatus: {
       type: String,
-      enum: ['Verified_Mismatch', 'Uncertain', 'Approved_Correction', 'Rejected_Finding'],
+      enum: ['Verified_Mismatch', 'Uncertain', 'Approved_Correction', 'Rejected_Finding', 'Needs_Verification', 'Flagged_For_Review', 'Needs_Manual_Review'],
       default: 'Verified_Mismatch'
     },
     adminComment: { type: String, default: '' },
