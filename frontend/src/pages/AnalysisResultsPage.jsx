@@ -540,6 +540,119 @@ export default function AnalysisResultsPage() {
         </div>
       )}
 
+      {/* END-TO-END GOVERNANCE WORKFLOW PIPELINE TIMELINE */}
+      {(() => {
+        const isApproved = ['APPROVED', 'APPROVED_FOR_PUBLICATION'].includes(scan.status);
+        const isRejected = ['REJECTED'].includes(scan.status);
+        const isCorrection = ['CORRECTION_REQUIRED', 'Changes_Requested'].includes(scan.status);
+        const isManagerPending = ['PENDING_MANAGER_APPROVAL', 'Pending_Manager_Approval'].includes(scan.status);
+        const isAdminPending = ['PENDING_ADMIN_REVIEW', 'Pending_Admin_Review', 'UNDER_ADMIN_REVIEW', 'Under_Review'].includes(scan.status);
+        const isReviewerPending = ['SUBMITTED_FOR_REVIEW', 'Submitted_for_Review', 'PENDING_REVIEWER', 'Pending_Reviewer'].includes(scan.status);
+
+        const steps = [
+          {
+            num: 1,
+            title: 'Scan & AI Extractions',
+            desc: 'Completed (Score: ' + scan.complianceScore + '%)',
+            state: 'done',
+          },
+          {
+            num: 2,
+            title: 'Creator Submission',
+            desc: (isSubmitted || isChangesRequested || isApproved || isManagerPending || isAdminPending)
+              ? 'Submitted for Review'
+              : 'Action Required',
+            state: (isSubmitted || isChangesRequested || isApproved || isManagerPending || isAdminPending) ? 'done' : 'active',
+          },
+          {
+            num: 3,
+            title: 'Reviewer Verification',
+            desc: isCorrection
+              ? 'Changes Requested'
+              : (isManagerPending || isAdminPending || isApproved)
+              ? 'Verified & Recommended'
+              : isReviewerPending
+              ? 'Under Review'
+              : 'Pending Submission',
+            state: isCorrection ? 'error' : (isManagerPending || isAdminPending || isApproved) ? 'done' : isReviewerPending ? 'active' : 'pending',
+          },
+          {
+            num: 4,
+            title: 'Manager Governance',
+            desc: (isAdminPending || isApproved)
+              ? 'Approved & Forwarded'
+              : isManagerPending
+              ? 'Awaiting Sign-Off'
+              : 'Pending Reviewer',
+            state: (isAdminPending || isApproved) ? 'done' : isManagerPending ? 'active' : 'pending',
+          },
+          {
+            num: 5,
+            title: 'Admin Gate & Trust Receipt',
+            desc: isApproved
+              ? (scan.trustReceiptId ? 'Certified: ' + scan.trustReceiptId : 'Certified & Released')
+              : isRejected
+              ? 'Gate Blocked / Rejected'
+              : isAdminPending
+              ? 'Awaiting Sign-Off'
+              : 'Pending Approval',
+            state: isApproved ? 'done' : isRejected ? 'error' : isAdminPending ? 'active' : 'pending',
+          },
+        ];
+
+        return (
+          <div className="p-5 rounded-2xl bg-white border border-[#E3E3E7] shadow-card space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center space-x-2">
+                <ShieldCheck className="w-4 h-4 text-[#7764B8]" />
+                <h3 className="text-xs font-bold text-[#171717] uppercase tracking-wider">
+                  End-to-End Governance Lifecycle Timeline
+                </h3>
+              </div>
+              <span className="text-[11px] font-mono text-[#666666]">
+                Current Gate: <strong className="text-[#7764B8]">{scan.status}</strong>
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-5 gap-2 pt-2 border-t border-[#E3E3E7]">
+              {steps.map((st) => (
+                <div
+                  key={st.num}
+                  className={`p-3 rounded-xl border flex flex-col justify-between transition-all ${
+                    st.state === 'done'
+                      ? 'bg-[#E1F0E2]/40 border-[#C5E4C7] text-[#378748]'
+                      : st.state === 'active'
+                      ? 'bg-[#F0ECF8] border-[#7764B8] text-[#7764B8] shadow-xs'
+                      : st.state === 'error'
+                      ? 'bg-[#FDF0EE] border-[#F8CBC8] text-[#D9534F]'
+                      : 'bg-[#F8F8FA] border-[#E3E3E7] text-[#999999]'
+                  }`}
+                >
+                  <div className="flex items-center justify-between mb-1">
+                    <span className="text-[10px] font-bold uppercase tracking-wider font-mono">
+                      Step {st.num}
+                    </span>
+                    {st.state === 'done' ? (
+                      <CheckCircle2 className="w-3.5 h-3.5 text-[#378748]" />
+                    ) : st.state === 'error' ? (
+                      <AlertTriangle className="w-3.5 h-3.5 text-[#D9534F]" />
+                    ) : st.state === 'active' ? (
+                      <Clock className="w-3.5 h-3.5 text-[#7764B8] animate-pulse" />
+                    ) : (
+                      <div className="w-3 h-3 rounded-full border border-[#CCCCCC]"></div>
+                    )}
+                  </div>
+                  <div>
+                    <h4 className="text-xs font-bold text-[#171717]">{st.title}</h4>
+                    <p className="text-[10px] text-[#666666] mt-0.5 truncate">{st.desc}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        );
+      })()}
+
       {/* WORKFLOW STATUS & CALL-TO-ACTION CARD */}
       {!isSubmitted && !isChangesRequested && (
         <div className="p-5 rounded-2xl bg-gradient-to-r from-[#F0ECF8] via-white to-[#F0ECF8] border-2 border-[#7764B8]/40 shadow-card flex flex-col md:flex-row md:items-center justify-between gap-4">

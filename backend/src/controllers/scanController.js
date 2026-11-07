@@ -416,9 +416,9 @@ export const getScanStats = async (req, res) => {
       }
     });
 
-    const pendingReviews = scans.filter(s => s.status === 'PENDING_ADMIN_REVIEW' || s.status === 'UNDER_ADMIN_REVIEW').length;
+    const pendingReviews = scans.filter(s => ['PENDING_ADMIN_REVIEW', 'UNDER_ADMIN_REVIEW', 'SUBMITTED_FOR_REVIEW', 'PENDING_REVIEWER', 'Pending_Reviewer', 'PENDING_MANAGER_APPROVAL', 'Pending_Manager_Approval', 'In_Review', 'NEEDS_REVIEW'].includes(s.status)).length;
     const completedScans = scans.filter(s => ['APPROVED', 'APPROVED_FOR_PUBLICATION', 'REJECTED'].includes(s.status)).length;
-    const newRequests = scans.filter(s => s.status === 'PENDING_ADMIN_REVIEW').length;
+    const newRequests = scans.filter(s => ['PENDING_ADMIN_REVIEW', 'SUBMITTED_FOR_REVIEW', 'PENDING_REVIEWER', 'Pending_Reviewer'].includes(s.status)).length;
 
     const totalScore = scans.reduce((acc, curr) => acc + (curr.complianceScore || 0), 0);
     const avgScore = scans.length > 0 ? Math.round(totalScore / scans.length) : 88;

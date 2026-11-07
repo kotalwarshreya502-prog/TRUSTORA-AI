@@ -83,6 +83,44 @@ export default function CreatorDashboard() {
           </div>
         </div>
 
+        {/* Brand Governance Workflow Lifecycle Guide */}
+        <div className="p-4 rounded-2xl bg-white border border-[#E3E3E7] shadow-card">
+          <div className="flex items-center justify-between mb-3">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-[#7764B8] flex items-center space-x-1.5">
+              <ShieldCheck className="w-3.5 h-3.5" />
+              <span>Trustora Multi-Tier Governance Lifecycle</span>
+            </span>
+            <span className="text-[10px] text-[#666666]">Automated Proof Cards & Cryptographic Ledgers</span>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-5 gap-2 text-xs">
+            <div className="p-2.5 rounded-xl bg-[#F8F8FA] border border-[#E3E3E7] space-y-0.5">
+              <div className="text-[10px] font-mono font-bold text-[#7764B8]">Stage 1</div>
+              <div className="font-bold text-[#171717]">1. Scan Creation</div>
+              <p className="text-[10px] text-[#666666]">Extract DOM vs Poster</p>
+            </div>
+            <div className="p-2.5 rounded-xl bg-[#F8F8FA] border border-[#E3E3E7] space-y-0.5">
+              <div className="text-[10px] font-mono font-bold text-[#7764B8]">Stage 2</div>
+              <div className="font-bold text-[#171717]">2. Submit for Review</div>
+              <p className="text-[10px] text-[#666666]">Pass to Reviewer Queue</p>
+            </div>
+            <div className="p-2.5 rounded-xl bg-[#F8F8FA] border border-[#E3E3E7] space-y-0.5">
+              <div className="text-[10px] font-mono font-bold text-[#7764B8]">Stage 3</div>
+              <div className="font-bold text-[#171717]">3. Reviewer Gate</div>
+              <p className="text-[10px] text-[#666666]">Verify or Request Changes</p>
+            </div>
+            <div className="p-2.5 rounded-xl bg-[#F8F8FA] border border-[#E3E3E7] space-y-0.5">
+              <div className="text-[10px] font-mono font-bold text-[#7764B8]">Stage 4</div>
+              <div className="font-bold text-[#171717]">4. Manager Decision</div>
+              <p className="text-[10px] text-[#666666]">Legal sign-off or forward</p>
+            </div>
+            <div className="p-2.5 rounded-xl bg-[#E1F0E2]/60 border border-[#C5E4C7] space-y-0.5">
+              <div className="text-[10px] font-mono font-bold text-[#378748]">Stage 5</div>
+              <div className="font-bold text-[#171717]">5. Trust Receipt</div>
+              <p className="text-[10px] text-[#378748]">SHA-256 Ledger Release</p>
+            </div>
+          </div>
+        </div>
+
         {/* 5 KPI Stat Cards */}
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
           <div className="trustora-card p-4 space-y-1">

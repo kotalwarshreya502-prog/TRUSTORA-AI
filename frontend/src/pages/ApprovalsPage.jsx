@@ -49,11 +49,11 @@ export default function ApprovalsPage() {
   };
 
   const pendingScans = scans.filter(s =>
-    ['PENDING_ADMIN_REVIEW', 'UNDER_ADMIN_REVIEW', 'CORRECTION_REQUIRED'].includes(s.status)
+    ['PENDING_ADMIN_REVIEW', 'UNDER_ADMIN_REVIEW', 'CORRECTION_REQUIRED', 'SUBMITTED_FOR_REVIEW', 'PENDING_REVIEWER', 'Pending_Reviewer', 'NEEDS_REVIEW', 'In_Review', 'PENDING_MANAGER_APPROVAL', 'Pending_Manager_Approval', 'Pending_Admin_Review'].includes(s.status)
   );
 
   const pendingCampaigns = campaigns.filter(c =>
-    ['Submitted', 'AI_Reviewed', 'Changes_Requested', 'Resubmitted', 'Recommended'].includes(c.status)
+    ['Submitted', 'AI_Reviewed', 'Changes_Requested', 'Resubmitted', 'Recommended', 'In_Review', 'Pending_Reviewer', 'Pending_Manager', 'Pending_Manager_Approval', 'Pending_Admin_Review', 'SUBMITTED_FOR_REVIEW', 'Submitted_for_Review'].includes(c.status)
   );
 
   const isAdminOrManager = user && ['Admin', 'Manager'].includes(user.role);
@@ -161,38 +161,46 @@ export default function ApprovalsPage() {
             <span>Campaign Gate Queue ({pendingCampaigns.length})</span>
           </h3>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {pendingCampaigns.map(camp => (
-              <div key={camp._id} className="trustora-card p-5 space-y-3">
-                <div className="flex items-start justify-between">
-                  <span className="trustora-badge-warning font-mono">
-                    {camp.status.replace(/_/g, ' ')}
-                  </span>
-                  <span className="text-[10px] font-mono text-[#666666]">
-                    Version v{camp.currentVersion}
-                  </span>
-                </div>
+          {pendingCampaigns.length === 0 ? (
+            <div className="trustora-card p-8 text-center text-xs text-[#378748] bg-[#E1F0E2]/40 border-[#C5E4C7]">
+              <CheckCircle2 className="w-6 h-6 mx-auto mb-1 text-[#378748]" />
+              <p className="font-bold">No multi-asset campaigns currently waiting in gate queue.</p>
+              <p className="text-[11px] text-[#666666] mt-0.5">All campaigns have been processed or are in draft status.</p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {pendingCampaigns.map(camp => (
+                <div key={camp._id} className="trustora-card p-5 space-y-3">
+                  <div className="flex items-start justify-between">
+                    <span className="trustora-badge-warning font-mono">
+                      {camp.status.replace(/_/g, ' ')}
+                    </span>
+                    <span className="text-[10px] font-mono text-[#666666]">
+                      Version v{camp.currentVersion}
+                    </span>
+                  </div>
 
-                <div>
-                  <h4 className="text-sm font-bold text-[#171717]">{camp.name}</h4>
-                  <p className="text-xs text-[#666666] mt-0.5 line-clamp-1">{camp.description}</p>
-                </div>
+                  <div>
+                    <h4 className="text-sm font-bold text-[#171717]">{camp.name}</h4>
+                    <p className="text-xs text-[#666666] mt-0.5 line-clamp-1">{camp.description}</p>
+                  </div>
 
-                <div className="pt-2 flex items-center justify-between border-t border-[#E3E3E7]">
-                  <span className="text-[11px] text-[#666666]">
-                    Channels: {camp.marketingChannel || 'Multi-Channel'}
-                  </span>
-                  <Link
-                    to={`/dashboard/campaigns/${camp._id}`}
-                    className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-[#F8F8FA] border border-[#E3E3E7] text-[#171717] text-xs font-semibold transition-all"
-                  >
-                    <span>View Campaign</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </Link>
+                  <div className="pt-2 flex items-center justify-between border-t border-[#E3E3E7]">
+                    <span className="text-[11px] text-[#666666]">
+                      Channels: {camp.marketingChannel || 'Multi-Channel'}
+                    </span>
+                    <Link
+                      to={`/dashboard/campaigns/${camp._id}`}
+                      className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-[#F8F8FA] border border-[#E3E3E7] text-[#171717] text-xs font-semibold transition-all"
+                    >
+                      <span>View Campaign</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </Link>
+                  </div>
                 </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </div>
 
       </main>

@@ -64,13 +64,25 @@ export default function ScansListPage() {
       case 'APPROVED_FOR_PUBLICATION':
       case 'APPROVED':
         return <span className="trustora-badge-green">● APPROVED</span>;
+      case 'SUBMITTED_FOR_REVIEW':
+      case 'PENDING_REVIEWER':
+      case 'Pending_Reviewer':
+        return <span className="trustora-badge-purple">● SUBMITTED FOR REVIEW</span>;
+      case 'PENDING_MANAGER_APPROVAL':
+      case 'Pending_Manager_Approval':
+        return <span className="trustora-badge-warning">● PENDING MANAGER</span>;
       case 'PENDING_ADMIN_REVIEW':
-        return <span className="trustora-badge-purple">● PENDING REVIEW</span>;
+      case 'Pending_Admin_Review':
+        return <span className="trustora-badge-purple">● PENDING ADMIN REVIEW</span>;
       case 'UNDER_ADMIN_REVIEW':
+      case 'In_Review':
+      case 'Under_Review':
         return <span className="trustora-badge-warning">● UNDER REVIEW</span>;
       case 'CORRECTION_REQUIRED':
+      case 'Changes_Requested':
         return <span className="trustora-badge-warning">● CHANGES REQUIRED</span>;
       case 'REJECTED':
+      case 'Rejected':
         return <span className="trustora-badge-error">● REJECTED</span>;
       default:
         return <span className="trustora-badge-gray">● {status}</span>;
@@ -155,6 +167,9 @@ export default function ScansListPage() {
             className="px-3 py-1.5 rounded-xl bg-[#F8F8FA] border border-[#E3E3E7] text-xs text-[#171717] focus:outline-none focus:border-[#7764B8]"
           >
             <option value="">All Statuses</option>
+            <option value="SUBMITTED_FOR_REVIEW">Submitted for Review</option>
+            <option value="PENDING_REVIEWER">Pending Reviewer</option>
+            <option value="PENDING_MANAGER_APPROVAL">Pending Manager</option>
             <option value="PENDING_ADMIN_REVIEW">Pending Admin Review</option>
             <option value="UNDER_ADMIN_REVIEW">Under Admin Review</option>
             <option value="CORRECTION_REQUIRED">Correction Required</option>
