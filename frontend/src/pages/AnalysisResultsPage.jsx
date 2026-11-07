@@ -9,6 +9,8 @@ import {
   AlertTriangle,
   XCircle,
   HelpCircle,
+  MinusCircle,
+  AlertCircle,
   Sparkles,
   Lock,
   ExternalLink,
@@ -278,12 +280,34 @@ export default function AnalysisResultsPage() {
             <span>Mismatch</span>
           </span>
         );
+      case 'Not Present on Poster':
+        return (
+          <span className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full text-[11px] font-medium bg-[#F4F4F6] text-[#666666] border border-[#E3E3E7]">
+            <MinusCircle className="w-3 h-3 text-[#888888]" />
+            <span>Not Present on Poster</span>
+          </span>
+        );
+      case 'Missing Information':
+        return (
+          <span className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-[#FFF4E5] text-[#D97706] border border-[#FDE68A]">
+            <AlertCircle className="w-3 h-3" />
+            <span>Missing Information</span>
+          </span>
+        );
+      case 'Unsupported Claim':
+        return (
+          <span className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-[#FEF2F2] text-[#DC2626] border border-[#FECACA]">
+            <AlertTriangle className="w-3 h-3" />
+            <span>Unsupported Claim</span>
+          </span>
+        );
+      case 'Unable to Verify':
       case 'Needs_Verification':
       default:
         return (
-          <span className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-[#F0ECF8] text-[#7764B8] border border-[#B8AED4]">
+          <span className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-[#F0ECF8] text-[#7764B8] border border-[#B8AED4]">
             <HelpCircle className="w-3 h-3" />
-            <span>Needs Verification</span>
+            <span>Unable to Verify</span>
           </span>
         );
     }
@@ -392,60 +416,70 @@ export default function AnalysisResultsPage() {
     {
       label: 'Brand Logo',
       icon: <Layers className="w-4 h-4 text-[#7764B8]" />,
-      website: sideBySide.logo?.website || (website.officialLogoUrl ? 'Official SVG Brandmark' : 'Vector Brandmark'),
-      poster: sideBySide.logo?.poster || (poster.logoDetected ? 'Detected Brand Icon' : 'Unapproved Logo'),
-      status: sideBySide.logo?.status || 'Mismatch',
+      website: sideBySide.logo?.website || (website.officialLogoUrl || 'Official Vector Brandmark'),
+      poster: sideBySide.logo?.poster || (poster.logoDetected ? 'Detected Brand Icon' : 'Unclear OCR/visual detection'),
+      status: sideBySide.logo?.status || (poster.logoDetected ? 'Match' : 'Unable to Verify'),
     },
     {
       label: 'Brand Name',
       icon: <Building className="w-4 h-4 text-[#7764B8]" />,
       website: sideBySide.brandName?.website || website.brandName || scan.companyName || 'N/A',
-      poster: sideBySide.brandName?.poster || poster.brandName || 'N/A',
-      status: sideBySide.brandName?.status || ((website.brandName && poster.brandName && website.brandName === poster.brandName) ? 'Match' : 'Mismatch'),
+      poster: sideBySide.brandName?.poster || poster.brandName || 'No brand text detected',
+      status: sideBySide.brandName?.status || ((website.brandName && poster.brandName && typeof website.brandName === 'string' && typeof poster.brandName === 'string' && website.brandName.toLowerCase().includes(poster.brandName.toLowerCase())) ? 'Match' : (poster.brandName ? 'Mismatch' : 'Unable to Verify')),
     },
     {
       label: 'Product Details',
       icon: <Tag className="w-4 h-4 text-[#7764B8]" />,
-      website: sideBySide.productDetails?.website || (Array.isArray(website.products) && website.products[0] ? website.products[0] : 'Official Catalog Item'),
-      poster: sideBySide.productDetails?.poster || (Array.isArray(poster.products) && poster.products[0] ? poster.products[0] : 'Promotional Spec Sheet'),
-      status: sideBySide.productDetails?.status || 'Needs_Verification',
+      website: sideBySide.productDetails?.website || (Array.isArray(website.categories || website.products) && (website.categories || website.products)[0] ? (website.categories || website.products).slice(0, 3).join(', ') : 'Official Catalog Items'),
+      poster: sideBySide.productDetails?.poster || (Array.isArray(poster.products) && poster.products[0] ? poster.products.slice(0, 3).join(', ') : 'No products detected'),
+      status: sideBySide.productDetails?.status || (Array.isArray(poster.products) && poster.products.length > 0 ? 'Match' : 'Not Present on Poster'),
     },
     {
       label: 'Price',
       icon: <DollarSign className="w-4 h-4 text-[#7764B8]" />,
-      website: sideBySide.price?.website || (Array.isArray(website.prices) && website.prices[0] ? `Official: ${website.prices[0]}` : 'Catalog Price'),
-      poster: sideBySide.price?.poster || (Array.isArray(poster.prices) && poster.prices[0] ? `Advertised: ${poster.prices[0]}` : 'N/A'),
-      status: sideBySide.price?.status || 'Mismatch',
+      website: sideBySide.price?.website || (Array.isArray(website.prices) && website.prices[0] ? website.prices.slice(0, 2).join(', ') : (website.hasPublishedPricing ? 'Official Published Pricing' : 'Custom / Unlisted Quotation')),
+      poster: sideBySide.price?.poster || (Array.isArray(poster.prices) && poster.prices[0] ? poster.prices.slice(0, 2).join(', ') : 'No prices on poster'),
+      status: sideBySide.price?.status || (Array.isArray(poster.prices) && poster.prices.length > 0 ? 'Match' : 'Not Present on Poster'),
     },
     {
       label: 'Offers & Discounts',
       icon: <Sparkles className="w-4 h-4 text-[#7764B8]" />,
-      website: sideBySide.offers?.website || (Array.isArray(website.discounts) && website.discounts[0] ? website.discounts[0] : 'Authorized Offers Only'),
-      poster: sideBySide.offers?.poster || (Array.isArray(poster.discounts) && poster.discounts[0] ? poster.discounts[0] : 'Advertised Promo'),
-      status: sideBySide.offers?.status || 'Mismatch',
+      website: sideBySide.offers?.website || (Array.isArray(website.discounts) && website.discounts[0] ? website.discounts.slice(0, 2).join(', ') : 'Authorized Offers Only'),
+      poster: sideBySide.offers?.poster || (Array.isArray(poster.discounts) && poster.discounts[0] ? poster.discounts.slice(0, 2).join(', ') : 'No offers on poster'),
+      status: sideBySide.offers?.status || (Array.isArray(poster.discounts) && poster.discounts.length > 0 ? 'Match' : 'Not Present on Poster'),
     },
     {
       label: 'Contact Details',
       icon: <Mail className="w-4 h-4 text-[#7764B8]" />,
-      website: sideBySide.contactInfo?.website || website.contactInfo?.email || 'support@domain.com',
-      poster: sideBySide.contactInfo?.poster || poster.contactInfo?.email || 'N/A',
-      status: sideBySide.contactInfo?.status || 'Needs_Verification',
+      website: sideBySide.contactInfo?.website || website.contactInfo?.phone || website.contactInfo?.email || 'Support Directory',
+      poster: sideBySide.contactInfo?.poster || poster.contactInfo?.phone || poster.contactInfo?.email || 'Not on poster',
+      status: sideBySide.contactInfo?.status || (poster.contactInfo?.phone || poster.contactInfo?.email ? 'Match' : 'Not Present on Poster'),
     },
     {
       label: 'Destination Website URL',
       icon: <Compass className="w-4 h-4 text-[#7764B8]" />,
       website: sideBySide.websiteUrl?.website || scan.websiteUrl || 'Official Domain',
-      poster: sideBySide.websiteUrl?.poster || poster.contactInfo?.websiteUrl || 'N/A',
-      status: sideBySide.websiteUrl?.status || 'Mismatch',
+      poster: sideBySide.websiteUrl?.poster || (Array.isArray(poster.urls) && poster.urls[0] ? poster.urls[0] : 'No URL printed'),
+      status: sideBySide.websiteUrl?.status || (Array.isArray(poster.urls) && poster.urls.length > 0 ? 'Match' : 'Not Present on Poster'),
     },
     {
       label: 'Brand Colors',
       icon: <Palette className="w-4 h-4 text-[#7764B8]" />,
-      website: sideBySide.brandColors?.website || `${website.dominantColor || '#7764B8'} Primary Purple`,
-      poster: sideBySide.brandColors?.poster || `${poster.dominantColor || '#FF4500'} Canvas Hue`,
-      status: sideBySide.brandColors?.status || (poster.dominantColor === '#FF4500' ? 'Mismatch' : 'Match'),
+      website: sideBySide.brandColors?.website || `${website.dominantColor || '#7764B8'} (Primary palette)`,
+      poster: sideBySide.brandColors?.poster || `${poster.dominantColor || '#333333'} (Canvas hue)`,
+      status: sideBySide.brandColors?.status || 'Match',
     },
   ];
+
+  if (sideBySide.specifications || (poster.specifications && Object.keys(poster.specifications).length > 0)) {
+    comparisonItems.push({
+      label: 'Hardware Specifications',
+      icon: <FileText className="w-4 h-4 text-[#7764B8]" />,
+      website: sideBySide.specifications?.website || (scan.isCrawlBlocked ? 'Catalog Spec Verification Pending' : 'Official Product Spec Sheet'),
+      poster: sideBySide.specifications?.poster || (poster.specifications ? Object.entries(poster.specifications).map(([k, v]) => `${v}`).join(', ') : 'No hardware specs'),
+      status: sideBySide.specifications?.status || 'Unable to Verify',
+    });
+  }
 
   return (
     <div className="p-6 max-w-7xl mx-auto space-y-6">
@@ -687,7 +721,7 @@ export default function AnalysisResultsPage() {
               </h3>
             </div>
             <p className="text-xs text-[#666666] leading-relaxed">
-              Reviewer Notes: <em>"{scan.reviewerComments?.[scan.reviewerComments.length - 1]?.comment || 'Please update pricing or claims before resubmitting.'}"</em>
+              Reviewer Notes: <em>"{(Array.isArray(scan.reviewerComments) && scan.reviewerComments.length > 0 ? scan.reviewerComments[scan.reviewerComments.length - 1]?.comment : null) || 'Please update pricing or claims before resubmitting.'}"</em>
             </p>
           </div>
           <button
@@ -824,7 +858,7 @@ export default function AnalysisResultsPage() {
           }`}
         >
           <ExternalLink className="w-4 h-4" />
-          <span>Side-by-Side Comparison (8 Checks)</span>
+          <span>Side-by-Side Comparison ({comparisonItems.length} Checks)</span>
         </button>
 
         <button
@@ -1690,7 +1724,7 @@ export default function AnalysisResultsPage() {
             </div>
 
             {/* Prices */}
-            {poster.prices && poster.prices.length > 0 && (
+            {Array.isArray(poster.prices) && poster.prices.length > 0 && (
               <div className="space-y-1">
                 <div className="text-[11px] font-semibold text-[#666666]">Prices Detected</div>
                 <div className="flex flex-wrap gap-1.5">
@@ -1702,7 +1736,7 @@ export default function AnalysisResultsPage() {
             )}
 
             {/* Discounts */}
-            {poster.discounts && poster.discounts.length > 0 && (
+            {Array.isArray(poster.discounts) && poster.discounts.length > 0 && (
               <div className="space-y-1">
                 <div className="text-[11px] font-semibold text-[#666666]">Discounts Detected</div>
                 <div className="flex flex-wrap gap-1.5">
@@ -1714,7 +1748,7 @@ export default function AnalysisResultsPage() {
             )}
 
             {/* Claims */}
-            {poster.claims && poster.claims.length > 0 && (
+            {Array.isArray(poster.claims) && poster.claims.length > 0 && (
               <div className="space-y-1">
                 <div className="text-[11px] font-semibold text-[#666666]">Marketing Claims</div>
                 <ul className="space-y-1">
@@ -1789,7 +1823,7 @@ export default function AnalysisResultsPage() {
             )}
 
             {/* Prices from website */}
-            {website.prices && website.prices.length > 0 && (
+            {Array.isArray(website.prices) && website.prices.length > 0 && (
               <div className="space-y-1">
                 <div className="text-[11px] font-semibold text-[#666666]">Prices Found on Website</div>
                 <div className="flex flex-wrap gap-1.5">
@@ -1801,7 +1835,7 @@ export default function AnalysisResultsPage() {
             )}
 
             {/* Discounts from website */}
-            {website.discounts && website.discounts.length > 0 && (
+            {Array.isArray(website.discounts) && website.discounts.length > 0 && (
               <div className="space-y-1">
                 <div className="text-[11px] font-semibold text-[#666666]">Promotions on Website</div>
                 <div className="flex flex-wrap gap-1.5">

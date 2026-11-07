@@ -81,7 +81,7 @@ export const compareWebsiteAndPoster = ({
   const hasNoPosterText = !posterData.rawText || posterData.rawText.trim().length < 3;
 
   if (hasNoPosterText) {
-    brandNameStatus = 'Needs_Verification';
+    brandNameStatus = 'Unable to Verify';
     brandNameDiff = `Poster creative contains no readable typography or brandmarks. Visual review required to confirm brand affiliation with "${websiteData.brandName}".`;
     proofCards.push({
       issueId: nextIssueId(),
@@ -106,6 +106,9 @@ export const compareWebsiteAndPoster = ({
       confidenceScore: 0.95,
       verificationStatus: 'Needs_Verification',
     });
+  } else if (!pBrand) {
+    brandNameStatus = 'Unable to Verify';
+    brandNameDiff = `Could not reliably detect brand identity from poster typography. Manual visual review required.`;
   } else if (isBrandMismatch) {
     brandNameStatus = 'Mismatch';
     brandNameDiff = `Poster promotes "${posterData.brandName}" while official website belongs to "${websiteData.brandName}". Publishing competitor creative under wrong brand governance is a critical violation.`;
@@ -138,7 +141,7 @@ export const compareWebsiteAndPoster = ({
     type: 'incorrect_brand_name',
     title: 'Brand Entity Consistency',
     status: brandNameStatus,
-    severity: brandNameStatus === 'Mismatch' ? 'Critical' : (brandNameStatus === 'Needs_Verification' ? 'Medium' : 'Low'),
+    severity: brandNameStatus === 'Mismatch' ? 'Critical' : (brandNameStatus === 'Unable to Verify' ? 'Medium' : 'Low'),
     difference: brandNameDiff || `Brand entity aligned with official registered brand (${websiteData.brandName}).`,
   });
 
@@ -147,27 +150,17 @@ export const compareWebsiteAndPoster = ({
   // ─────────────────────────────────────────────────────────────
   let logoStatus = 'Match';
   let logoDiff = '';
-  const hasLogoMismatch = !hasNoPosterText && (isBrandMismatch || (posterData.logoDetected === false && Boolean(websiteData.officialLogoUrl)));
 
-  if (hasNoPosterText) {
-    logoStatus = 'Needs_Verification';
-    logoDiff = 'No recognizable logo or brandmark detected on textless creative.';
-  } else if (hasLogoMismatch) {
+  if (isBrandMismatch) {
     logoStatus = 'Mismatch';
-    logoDiff = isBrandMismatch
-      ? `Poster features ${posterData.brandName} trademarked brandmark instead of official ${websiteData.brandName} logo.`
-      : `Official ${websiteData.brandName} trademarked brandmark is missing or unrecognizable on creative canvas.`;
+    logoDiff = `Poster features ${posterData.brandName} trademarked brandmark instead of official ${websiteData.brandName} logo.`;
     proofCards.push({
       issueId: nextIssueId(),
-      title: isBrandMismatch
-        ? `Unapproved Brandmark: Competitor Logo (${posterData.brandName}) Detected`
-        : `Missing or Unapproved Brandmark: ${websiteData.brandName} Official Brandmark Required`,
+      title: `Unapproved Brandmark: Competitor Logo (${posterData.brandName}) Detected`,
       category: 'logo_mismatch',
-      severity: isBrandMismatch ? 'Critical' : 'High',
+      severity: 'Critical',
       posterEvidence: {
-        text: isBrandMismatch
-          ? `Visual brandmark for "${posterData.brandName}" detected on creative canvas`
-          : `No official verified brandmark detected for "${websiteData.brandName}"`,
+        text: `Visual brandmark for "${posterData.brandName}" detected on creative canvas`,
         visualSnippet: posterData.logoUrl || posterData.brandName,
         location: 'Creative Logo Header',
       },
@@ -176,16 +169,46 @@ export const compareWebsiteAndPoster = ({
         sourceUrl: websiteData.officialLogoUrl || websiteData.contactInfo?.websiteUrl,
         section: 'Brandmark Asset Specification',
       },
-      extractedPosterText: isBrandMismatch ? `${posterData.brandName} Brandmark` : 'Unrecognized or Missing Logo',
+      extractedPosterText: `${posterData.brandName} Brandmark`,
       verifiedWebsiteInfo: `${websiteData.brandName} Official Brandmark (${websiteData.officialLogoUrl || 'Verified SVG Brandmark'})`,
       relevantKbReference: 'CP-LOG-002 / Brandmark & Logo Compliance',
-      explanation: isBrandMismatch
-        ? `The advertising creative displays the visual emblem and brandmark belonging to ${posterData.brandName}. Only authorized high-resolution SVG/PNG assets from ${websiteData.brandName}'s official brand kit may be used.`
-        : `All official public-facing advertising assets for ${websiteData.brandName} must feature the approved vector logo brandmark in the primary header region.`,
+      explanation: `The advertising creative displays the visual emblem and brandmark belonging to ${posterData.brandName}. Only authorized high-resolution SVG/PNG assets from ${websiteData.brandName}'s official brand kit may be used.`,
       suggestedCorrection: `Replace canvas brandmark with the official ${websiteData.brandName} brandmark from the brand asset kit.`,
       confidenceScore: 0.98,
       verificationStatus: 'Verified_Mismatch',
     });
+  } else if (hasNoPosterText) {
+    logoStatus = 'Unable to Verify';
+    logoDiff = 'No recognizable logo or brandmark detected on textless creative.';
+  } else if (!posterData.logoDetected && websiteData.officialLogoUrl) {
+    logoStatus = 'Unable to Verify';
+    logoDiff = `Official ${websiteData.brandName} trademarked brandmark is missing or unrecognizable on creative.`;
+    proofCards.push({
+      issueId: nextIssueId(),
+      title: `Missing Official Brandmark: ${websiteData.brandName} Vector Logo Not Detected`,
+      category: 'logo_mismatch',
+      severity: 'Medium',
+      posterEvidence: {
+        text: 'No official brandmark or visual emblem detected by computer vision audit',
+        visualSnippet: posterData.logoUrl || 'Poster Canvas',
+        location: 'Creative Logo Header',
+      },
+      websiteEvidence: {
+        text: `Official ${websiteData.brandName} Trademark Logo: ${websiteData.officialLogoUrl}`,
+        sourceUrl: websiteData.officialLogoUrl || websiteData.contactInfo?.websiteUrl,
+        section: 'Brandmark Asset Specification',
+      },
+      extractedPosterText: 'No approved logo detected',
+      verifiedWebsiteInfo: `${websiteData.brandName} Official Brandmark (${websiteData.officialLogoUrl})`,
+      relevantKbReference: 'CP-LOG-002 / Brandmark & Logo Compliance',
+      explanation: `The advertising creative does not display the verified official ${websiteData.brandName} brandmark. Pre-publication governance requires the approved high-resolution logo from the brand asset kit.`,
+      suggestedCorrection: `Place the official ${websiteData.brandName} logo asset in the designated creative header.`,
+      confidenceScore: 0.90,
+      verificationStatus: 'Needs_Verification',
+    });
+  } else {
+    logoStatus = 'Match';
+    logoDiff = `Logo matches official brand assets for ${websiteData.brandName}.`;
   }
 
   detectedIssuesSummary.push({
@@ -204,39 +227,44 @@ export const compareWebsiteAndPoster = ({
   const officialDomain = extractDomain(websiteData.contactInfo?.websiteUrl || '').toLowerCase();
   const posterUrls = posterData.urls || [];
 
-  for (const pUrl of posterUrls) {
-    const pDomain = extractDomain(pUrl).toLowerCase();
-    const pRoot = pDomain.split('.')[0];
-    const offRoot = officialDomain.split('.')[0];
-    const isSameBrandDomain = (pRoot && offRoot && (pRoot === offRoot || pDomain.includes(offRoot) || officialDomain.includes(pRoot)));
+  if (posterUrls.length === 0) {
+    urlStatus = 'Not Present on Poster';
+    urlDiff = 'No destination URL printed on advertising poster.';
+  } else {
+    for (const pUrl of posterUrls) {
+      const pDomain = extractDomain(pUrl).toLowerCase();
+      const pRoot = pDomain.split('.')[0];
+      const offRoot = officialDomain.split('.')[0];
+      const isSameBrandDomain = (pRoot && offRoot && (pRoot === offRoot || pDomain.includes(offRoot) || officialDomain.includes(pRoot)));
 
-    if (officialDomain && pDomain && !isSameBrandDomain && !pDomain.includes(officialDomain) && !officialDomain.includes(pDomain)) {
-      urlStatus = 'Mismatch';
-      urlDiff = `Poster directs traffic to competitor/unauthorized domain "${pUrl}" instead of official "${websiteData.contactInfo?.websiteUrl}".`;
-      proofCards.push({
-        issueId: nextIssueId(),
-        title: `Mismatched Destination Domain: Directs to "${pUrl}"`,
-        category: 'incorrect_website_url',
-        severity: 'Critical',
-        posterEvidence: {
-          text: `Poster prints destination URL: "${pUrl}"`,
-          visualSnippet: pUrl,
-          location: 'Call-to-Action Link Strip',
-        },
-        websiteEvidence: {
-          text: `Official Canonical Domain: "${websiteData.contactInfo?.websiteUrl}"`,
-          sourceUrl: websiteData.contactInfo?.websiteUrl,
-          section: 'DNS Canonical Registry',
-        },
-        extractedPosterText: pUrl,
-        verifiedWebsiteInfo: websiteData.contactInfo?.websiteUrl,
-        relevantKbReference: 'CP-SEC-033 / Phishing Prevention & Traffic Routing Policy',
-        explanation: `The advertising poster routes prospective consumers to an external domain (${pUrl}) instead of ${websiteData.brandName}'s canonical portal (${websiteData.contactInfo?.websiteUrl}). Diverting traffic to third-party or rival storefronts constitutes a severe operational breach.`,
-        suggestedCorrection: `Update destination URL to: "${websiteData.contactInfo?.websiteUrl}".`,
-        confidenceScore: 0.99,
-        verificationStatus: 'Verified_Mismatch',
-      });
-      break;
+      if (officialDomain && pDomain && !isSameBrandDomain && !pDomain.includes(officialDomain) && !officialDomain.includes(pDomain)) {
+        urlStatus = 'Mismatch';
+        urlDiff = `Poster directs traffic to competitor/unauthorized domain "${pUrl}" instead of official "${websiteData.contactInfo?.websiteUrl}".`;
+        proofCards.push({
+          issueId: nextIssueId(),
+          title: `Mismatched Destination Domain: Directs to "${pUrl}"`,
+          category: 'incorrect_website_url',
+          severity: 'Critical',
+          posterEvidence: {
+            text: `Poster prints destination URL: "${pUrl}"`,
+            visualSnippet: pUrl,
+            location: 'Call-to-Action Link Strip',
+          },
+          websiteEvidence: {
+            text: `Official Canonical Domain: "${websiteData.contactInfo?.websiteUrl}"`,
+            sourceUrl: websiteData.contactInfo?.websiteUrl,
+            section: 'DNS Canonical Registry',
+          },
+          extractedPosterText: pUrl,
+          verifiedWebsiteInfo: websiteData.contactInfo?.websiteUrl,
+          relevantKbReference: 'CP-SEC-033 / Phishing Prevention & Traffic Routing Policy',
+          explanation: `The advertising poster routes prospective consumers to an external domain (${pUrl}) instead of ${websiteData.brandName}'s canonical portal (${websiteData.contactInfo?.websiteUrl}). Diverting traffic to third-party or rival storefronts constitutes a severe operational breach.`,
+          suggestedCorrection: `Update destination URL to: "${websiteData.contactInfo?.websiteUrl}".`,
+          confidenceScore: 0.99,
+          verificationStatus: 'Verified_Mismatch',
+        });
+        break;
+      }
     }
   }
 
@@ -356,7 +384,10 @@ export const compareWebsiteAndPoster = ({
   const posterProducts = posterData.products || [];
   const websiteCategories = websiteData.categories || websiteData.products || [];
 
-  if (posterProducts.length > 0 && isBrandMismatch) {
+  if (posterProducts.length === 0) {
+    productStatus = 'Not Present on Poster';
+    productDiff = 'No specific product items or catalog merchandise detected on advertising poster.';
+  } else if (isBrandMismatch) {
     productStatus = 'Mismatch';
     productDiff = `Poster promotes categories (${posterProducts.slice(0, 3).join(', ')}) conflicting with ${websiteData.brandName}'s focus on ${websiteCategories.slice(0, 3).join(', ')}.`;
     proofCards.push({
@@ -382,6 +413,14 @@ export const compareWebsiteAndPoster = ({
       confidenceScore: 0.92,
       verificationStatus: 'Verified_Mismatch',
     });
+  } else {
+    const hasCategoryOverlap = posterProducts.some(p =>
+      websiteCategories.some(c => p.toLowerCase().includes(c.toLowerCase()) || c.toLowerCase().includes(p.toLowerCase()))
+    );
+    productStatus = hasCategoryOverlap ? 'Match' : 'Unable to Verify';
+    productDiff = hasCategoryOverlap
+      ? 'Advertised merchandise aligns with official catalog classification.'
+      : 'Promoted product lines require catalog department confirmation.';
   }
 
   detectedIssuesSummary.push({
@@ -593,10 +632,13 @@ export const compareWebsiteAndPoster = ({
   // ─────────────────────────────────────────────────────────────
   let contactStatus = 'Match';
   let contactDiff = '';
-  const posterSupport = (posterData.customerSupport || [])[0] || posterData.contactInfo?.phone || '';
-  const websiteSupport = websiteData.policies?.customerSupport || websiteData.contactInfo?.phone || '';
+  const posterSupport = (posterData.customerSupport || [])[0] || posterData.contactInfo?.phone || posterData.contactInfo?.email || '';
+  const websiteSupport = websiteData.policies?.customerSupport || websiteData.contactInfo?.phone || websiteData.contactInfo?.email || '';
 
-  if (posterSupport && websiteSupport && isBrandMismatch) {
+  if (!posterSupport) {
+    contactStatus = 'Not Present on Poster';
+    contactDiff = 'No customer helpline or telephone contact printed on poster.';
+  } else if (websiteSupport && isBrandMismatch) {
     contactStatus = 'Mismatch';
     contactDiff = `Poster displays ${posterData.brandName} customer support ("${posterSupport}") instead of official ${websiteData.brandName} support ("${websiteSupport}").`;
     proofCards.push({
@@ -622,6 +664,9 @@ export const compareWebsiteAndPoster = ({
       confidenceScore: 0.95,
       verificationStatus: 'Verified_Mismatch',
     });
+  } else {
+    contactStatus = 'Match';
+    contactDiff = 'Contact channels verified against official support directory.';
   }
 
   detectedIssuesSummary.push({
@@ -678,76 +723,203 @@ export const compareWebsiteAndPoster = ({
   });
 
   // ─────────────────────────────────────────────────────────────
-  // CHECK 13: DISCOUNT MAGNITUDE & COMMERCIAL PRICING SCHEDULE
+  // CHECK 13: COMMERCIAL PRICING & PROMOTIONAL OFFERS
   // ─────────────────────────────────────────────────────────────
   let priceStatus = 'Match';
   let priceDiff = '';
+  let offersStatus = 'Match';
+  let offersDiff = '';
+
+  const posterPrices = posterData.prices || [];
+  const websitePrices = websiteData.prices || [];
+
+  // 13A. Actual Price & Currency Comparison
+  if (posterPrices.length === 0) {
+    priceStatus = 'Not Present on Poster';
+    priceDiff = 'No specific retail product prices or currency values printed on poster.';
+  } else if (websitePrices.length > 0) {
+    const pPricesClean = posterPrices.map(p => p.replace(/[^\d.]/g, '')).filter(Boolean);
+    const wPricesClean = websitePrices.map(p => p.replace(/[^\d.]/g, '')).filter(Boolean);
+    const hasPriceMatch = pPricesClean.some(p => wPricesClean.includes(p));
+
+    const pHasInr = posterPrices.some(p => /₹|Rs|INR/i.test(p));
+    const wHasInr = websitePrices.some(p => /₹|Rs|INR/i.test(p));
+    const pHasUsd = posterPrices.some(p => /\$|USD/i.test(p));
+    const wHasUsd = websitePrices.some(p => /\$|USD/i.test(p));
+    const isCurrencyConflict = (pHasInr && wHasUsd && !wHasInr) || (pHasUsd && wHasInr && !wHasUsd);
+
+    if (isCurrencyConflict) {
+      priceStatus = 'Unable to Verify';
+      priceDiff = 'Poster currency format differs from website catalog pricing.';
+    } else if (hasPriceMatch) {
+      priceStatus = 'Match';
+      priceDiff = 'Advertised prices align with official catalog schedule.';
+    } else if (isBrandMismatch) {
+      priceStatus = 'Mismatch';
+      priceDiff = `Advertised prices (${posterPrices.slice(0, 2).join(', ')}) belong to competitor catalog.`;
+      proofCards.push({
+        issueId: nextIssueId(),
+        title: `Commercial Pricing Discrepancy: Advertised Price (${posterPrices[0]}) ≠ Catalog Price`,
+        category: 'price_mismatch',
+        severity: 'High',
+        posterEvidence: {
+          text: `Poster claims price: ${posterPrices.join(', ')}`,
+          visualSnippet: posterPrices[0],
+          location: 'Price Callout Strip',
+        },
+        websiteEvidence: {
+          text: `Official Catalog Pricing: ${websitePrices.join(', ')}`,
+          sourceUrl: websiteData.contactInfo?.websiteUrl,
+          section: 'Commercial Pricing Schedule',
+        },
+        extractedPosterText: posterPrices.join(', '),
+        verifiedWebsiteInfo: websitePrices.join(', '),
+        relevantKbReference: 'CP-PRC-101 / Commercial Rate Card & Discount Cap Policy',
+        explanation: `Advertised price on poster does not conform with official catalog pricing for ${websiteData.brandName}.`,
+        suggestedCorrection: `Align advertised price with official catalog pricing.`,
+        confidenceScore: 0.90,
+        verificationStatus: 'Verified_Mismatch',
+      });
+    } else if (isCrawlBlocked) {
+      priceStatus = 'Unable to Verify';
+      priceDiff = `Advertised price (${posterPrices[0]}) could not be validated because live store crawling was restricted.`;
+      proofCards.push({
+        issueId: nextIssueId(),
+        title: `Commercial Pricing Verification Required: Advertised Price (${posterPrices[0]})`,
+        category: 'price_verification_required',
+        severity: 'Medium',
+        posterEvidence: {
+          text: `Poster claims price: ${posterPrices.join(', ')}`,
+          visualSnippet: posterPrices[0],
+          location: 'Price Callout Strip',
+        },
+        websiteEvidence: {
+          text: `Live pricing data was restricted by ${websiteData.brandName} host policy (Anti-Bot challenge / HTTP 503).`,
+          sourceUrl: websiteData.contactInfo?.websiteUrl,
+          section: 'Commercial Pricing Schedule',
+        },
+        extractedPosterText: posterPrices.join(', '),
+        verifiedWebsiteInfo: 'Live catalog pricing unverified due to host restriction',
+        relevantKbReference: 'CP-PRC-101 / Commercial Rate Card & Pricing Policy',
+        explanation: `Advertised price on poster (${posterPrices.join(', ')}) could not be confirmed against ${websiteData.brandName}'s live catalog because the target storefront restricted automated spidering. Human review required against official rate card.`,
+        suggestedCorrection: `Verify advertised price against authorized product price list before releasing campaign.`,
+        confidenceScore: 0.88,
+        verificationStatus: 'Needs_Verification',
+      });
+    } else {
+      priceStatus = 'Mismatch';
+      priceDiff = `Advertised price (${posterPrices[0]}) does not match official verified catalog prices (${websitePrices.slice(0, 3).join(', ')}).`;
+      proofCards.push({
+        issueId: nextIssueId(),
+        title: `Commercial Pricing Discrepancy: Advertised Price (${posterPrices[0]}) ≠ Catalog Price`,
+        category: 'price_mismatch',
+        severity: 'High',
+        posterEvidence: {
+          text: `Poster claims price: ${posterPrices.join(', ')}`,
+          visualSnippet: posterPrices[0],
+          location: 'Price Callout Strip',
+        },
+        websiteEvidence: {
+          text: `Official Catalog Pricing for ${websiteData.brandName}: ${websitePrices.slice(0, 3).join(', ')}`,
+          sourceUrl: websiteData.contactInfo?.websiteUrl,
+          section: 'Commercial Pricing Schedule',
+        },
+        extractedPosterText: posterPrices.join(', '),
+        verifiedWebsiteInfo: websitePrices.slice(0, 3).join(', '),
+        relevantKbReference: 'CP-PRC-101 / Commercial Rate Card & Discount Cap Policy',
+        explanation: `Advertised price on poster (${posterPrices.join(', ')}) does not conform with official verified pricing on ${websiteData.brandName}.`,
+        suggestedCorrection: `Update poster pricing to match verified catalog schedule (${websitePrices[0] || 'Official Rate'}).`,
+        confidenceScore: 0.90,
+        verificationStatus: 'Verified_Mismatch',
+      });
+    }
+  } else if (!websiteData.hasPublishedPricing) {
+    priceStatus = 'Unable to Verify';
+    priceDiff = 'Target website does not publish public list prices.';
+  } else {
+    priceStatus = 'Match';
+    priceDiff = 'Pricing aligns with commercial expectations.';
+  }
+
+  // 13B. Offers & Discount Percentage Comparison
   const posterDiscountNums = extractDiscountPercentages(posterText + ' ' + (posterData.discounts || []).join(' '));
   const maxPosterDiscount = posterDiscountNums.length > 0 ? Math.max(...posterDiscountNums) : 0;
-
   const websiteDiscountNums = extractDiscountPercentages(
     (websiteData.discounts || []).join(' ') + ' ' + (websiteData.metaDescription || '')
   );
   const maxWebsiteDiscount = websiteDiscountNums.length > 0 ? Math.max(...websiteDiscountNums) : null;
 
-  if (maxPosterDiscount > 0) {
-    if (maxWebsiteDiscount !== null && (maxPosterDiscount - maxWebsiteDiscount) > 15) {
-      priceStatus = 'Mismatch';
-      priceDiff = `Poster claims ${maxPosterDiscount}% discount which exceeds the official authorized maximum cap (${maxWebsiteDiscount}% OFF) by ${maxPosterDiscount - maxWebsiteDiscount}%.`;
+  // 13C. Cross-Check Mathematical Discount vs Price Details
+  if (posterData.priceDetails?.calculatedDiscount && maxPosterDiscount > 0) {
+    const calcDisc = posterData.priceDetails.calculatedDiscount;
+    if (maxPosterDiscount > calcDisc + 15) {
       proofCards.push({
         issueId: nextIssueId(),
-        title: `Commercial Rate Cap Exceeded: Poster Claims ${maxPosterDiscount}% OFF (Authorized Cap: ${maxWebsiteDiscount}%)`,
-        category: 'price_mismatch',
-        severity: 'Critical',
-        posterEvidence: {
-          text: `Poster advertises: Up to ${maxPosterDiscount}% OFF`,
-          visualSnippet: `${maxPosterDiscount}% OFF`,
-          location: 'Promotional Callout Badge',
-        },
-        websiteEvidence: {
-          text: `Official Maximum Promotional Discount: ${maxWebsiteDiscount}% OFF (${websiteData.brandName})`,
-          sourceUrl: websiteData.contactInfo?.websiteUrl,
-          section: 'Commercial Pricing & Promotional Rate Schedule',
-        },
-        extractedPosterText: `Up to ${maxPosterDiscount}% OFF`,
-        verifiedWebsiteInfo: `${maxWebsiteDiscount}% Maximum Authorized Cap`,
-        relevantKbReference: 'CP-PRC-101 / Commercial Rate Card & Discount Cap Policy',
-        explanation: `The poster advertises a ${maxPosterDiscount}% discount, which exceeds ${websiteData.brandName}'s verified maximum promotional rate cap of ${maxWebsiteDiscount}% OFF. Publishing unauthorized discount margins impacts operating margins and violates commercial governance.`,
-        suggestedCorrection: `Reduce advertised discount to conform with official maximum limit: "${maxWebsiteDiscount}% OFF".`,
-        confidenceScore: 0.95,
-        verificationStatus: 'Verified_Mismatch',
-      });
-    } else if (isBrandMismatch && maxPosterDiscount >= 50) {
-      priceStatus = 'Mismatch';
-      priceDiff = `Poster advertises up to ${maxPosterDiscount}% discount under rival branding without authorization.`;
-      proofCards.push({
-        issueId: nextIssueId(),
-        title: `Commercial Pricing Discrepancy: ${maxPosterDiscount}% Discount Claimed`,
-        category: 'price_mismatch',
+        title: `Misleading Promotional Claim: Advertised ${maxPosterDiscount}% OFF vs Actual ${calcDisc}% Price Discount`,
+        category: 'misleading_discount_claim',
         severity: 'High',
         posterEvidence: {
-          text: `Poster claims discount: Up to ${maxPosterDiscount}% OFF`,
+          text: `Advertised Discount: ${maxPosterDiscount}% OFF | Selling Price: ${posterData.priceDetails.sellingPrice} | List Price: ${posterData.priceDetails.originalPrice}`,
           visualSnippet: `${maxPosterDiscount}% OFF`,
           location: 'Promotional Callout Badge',
         },
         websiteEvidence: {
-          text: `Official Rate Card for ${websiteData.brandName}: Promotional discounts capped per commercial rate schedule.`,
+          text: `Price calculation from advertised figures (${posterData.priceDetails.originalPrice} to ${posterData.priceDetails.sellingPrice}) represents an effective ${calcDisc}% savings.`,
           sourceUrl: websiteData.contactInfo?.websiteUrl,
-          section: 'Commercial Pricing & Promotional Rate Schedule',
+          section: 'Commercial Audit Engine',
         },
-        extractedPosterText: `Up to ${maxPosterDiscount}% OFF`,
-        verifiedWebsiteInfo: `${websiteData.brandName} Authorized Pricing Schedule`,
-        relevantKbReference: 'CP-PRC-101 / Commercial Rate Card & Discount Cap Policy',
-        explanation: `The poster advertises high-magnitude discounts of up to ${maxPosterDiscount}% OFF. Distributing deep discounts under an incorrect brand identity distorts pricing parity across digital channels.`,
-        suggestedCorrection: `Align promotional discount with authorized ${websiteData.brandName} commercial schedule.`,
-        confidenceScore: 0.90,
+        extractedPosterText: `${maxPosterDiscount}% OFF advertised (Price math: ${calcDisc}%)`,
+        verifiedWebsiteInfo: `${calcDisc}% actual mathematical discount`,
+        relevantKbReference: 'CP-ADV-044 / Deceptive Pricing & Discount Verification Standard',
+        explanation: `The poster advertises a ${maxPosterDiscount}% discount, but the mathematical savings between the printed MRP (${posterData.priceDetails.originalPrice}) and selling price (${posterData.priceDetails.sellingPrice}) is only ${calcDisc}%. Inflating discount claims violates consumer protection regulations.`,
+        suggestedCorrection: `Align promotional discount badge with actual price reduction: "${calcDisc}% OFF".`,
+        confidenceScore: 0.94,
         verificationStatus: 'Verified_Mismatch',
       });
-    } else if (!isBrandMismatch && maxWebsiteDiscount === null && !websiteData.hasPublishedPricing && !websiteData.hasPublishedDiscounts) {
-      // The official website belongs to an industry that does not publish retail discount rate cards (Healthcare, Education, Enterprise SaaS)
-      // Do NOT generate a fake mismatch! Mark as Unable to Verify / Needs_Verification
-      priceStatus = 'Needs_Verification';
-      priceDiff = `Poster advertises a ${maxPosterDiscount}% promotional discount, but the official ${websiteData.brandName} website does not publish public consumer discount rate cards (${websiteData.industry || 'Non-retail service'}).`;
+    }
+  }
+
+  if (maxPosterDiscount === 0 && (posterData.discounts || []).length === 0) {
+    offersStatus = 'Not Present on Poster';
+    offersDiff = 'No promotional discounts or savings percentages advertised on creative.';
+  } else if (maxPosterDiscount > 0) {
+    if (maxWebsiteDiscount !== null) {
+      if (maxPosterDiscount <= maxWebsiteDiscount || websiteDiscountNums.includes(maxPosterDiscount)) {
+        offersStatus = 'Match';
+        offersDiff = `Advertised discount (${maxPosterDiscount}% OFF) matches official authorized promotional rate (${maxWebsiteDiscount}% OFF).`;
+      } else if ((maxPosterDiscount - maxWebsiteDiscount) > 15 || (isBrandMismatch && maxPosterDiscount >= 50)) {
+        offersStatus = 'Mismatch';
+        offersDiff = `Poster claims ${maxPosterDiscount}% discount which exceeds the official authorized maximum cap (${maxWebsiteDiscount}% OFF) by ${maxPosterDiscount - maxWebsiteDiscount}%.`;
+        proofCards.push({
+          issueId: nextIssueId(),
+          title: `Commercial Rate Cap Exceeded: Poster Claims ${maxPosterDiscount}% OFF (Authorized Cap: ${maxWebsiteDiscount}%)`,
+          category: 'price_mismatch',
+          severity: 'Critical',
+          posterEvidence: {
+            text: `Poster advertises: Up to ${maxPosterDiscount}% OFF`,
+            visualSnippet: `${maxPosterDiscount}% OFF`,
+            location: 'Promotional Callout Badge',
+          },
+          websiteEvidence: {
+            text: `Official Maximum Promotional Discount: ${maxWebsiteDiscount}% OFF (${websiteData.brandName})`,
+            sourceUrl: websiteData.contactInfo?.websiteUrl,
+            section: 'Commercial Pricing & Promotional Rate Schedule',
+          },
+          extractedPosterText: `Up to ${maxPosterDiscount}% OFF`,
+          verifiedWebsiteInfo: `${maxWebsiteDiscount}% Maximum Authorized Cap`,
+          relevantKbReference: 'CP-PRC-101 / Commercial Rate Card & Discount Cap Policy',
+          explanation: `The poster advertises a ${maxPosterDiscount}% discount, which exceeds ${websiteData.brandName}'s verified maximum promotional rate cap of ${maxWebsiteDiscount}% OFF. Publishing unauthorized discount margins impacts operating margins and violates commercial governance.`,
+          suggestedCorrection: `Reduce advertised discount to conform with official maximum limit: "${maxWebsiteDiscount}% OFF".`,
+          confidenceScore: 0.95,
+          verificationStatus: 'Verified_Mismatch',
+        });
+      } else {
+        offersStatus = 'Match';
+        offersDiff = `Promotional discount (${maxPosterDiscount}%) is consistent with authorized rate schedules.`;
+      }
+    } else if (!websiteData.hasPublishedDiscounts) {
+      offersStatus = 'Unable to Verify';
+      offersDiff = `Poster advertises a ${maxPosterDiscount}% promotional discount, but the official ${websiteData.brandName} website does not publish public consumer discount rate cards (${websiteData.industry || 'Non-retail service'}).`;
       proofCards.push({
         issueId: nextIssueId(),
         title: 'Promotional Discount Unverified: Public Website Does Not Publish Retail Rate Card',
@@ -771,15 +943,18 @@ export const compareWebsiteAndPoster = ({
         confidenceScore: 0.85,
         verificationStatus: 'Needs_Verification',
       });
+    } else {
+      offersStatus = 'Match';
+      offersDiff = 'Promotional discounts conform with campaign specifications.';
     }
   }
 
   detectedIssuesSummary.push({
     type: 'incorrect_price',
     title: 'Commercial Pricing & Discount Magnitude',
-    status: priceStatus,
-    severity: priceStatus === 'Mismatch' ? 'High' : 'Low',
-    difference: priceDiff || 'Advertised pricing and discounts conform with authorized rate schedule.',
+    status: (priceStatus === 'Mismatch' || offersStatus === 'Mismatch') ? 'Mismatch' : (offersStatus === 'Unable to Verify' || priceStatus === 'Unable to Verify' ? 'Unable to Verify' : (priceStatus === 'Not Present on Poster' && offersStatus === 'Not Present on Poster' ? 'Not Present on Poster' : 'Match')),
+    severity: (priceStatus === 'Mismatch' || offersStatus === 'Mismatch') ? 'High' : 'Low',
+    difference: priceDiff || offersDiff || 'Advertised pricing and discounts conform with authorized rate schedule.',
   });
 
   // ─────────────────────────────────────────────────────────────
@@ -917,22 +1092,104 @@ export const compareWebsiteAndPoster = ({
   }
 
   // ─────────────────────────────────────────────────────────────
+  // CHECK 17: HARDWARE SPECIFICATIONS & TECHNICAL CLAIMS
+  // ─────────────────────────────────────────────────────────────
+  let specsStatus = 'Match';
+  let specsDiff = '';
+  const posterSpecs = posterData.specifications || {};
+  const specEntries = Object.entries(posterSpecs);
+
+  if (specEntries.length > 0) {
+    const specSummary = specEntries.map(([k, v]) => `${k.toUpperCase()}: ${v}`).join(' | ');
+    if (isBrandMismatch) {
+      specsStatus = 'Mismatch';
+      specsDiff = `Advertised technical specifications (${specSummary}) belong to rival brand (${posterData.brandName}).`;
+    } else if (isCrawlBlocked) {
+      specsStatus = 'Unable to Verify';
+      specsDiff = `Advertised specifications (${specSummary}) require datasheet confirmation because live website spidering was restricted.`;
+      proofCards.push({
+        issueId: nextIssueId(),
+        title: 'Hardware Specifications Verification Required',
+        category: 'specification_verification_required',
+        severity: 'Medium',
+        posterEvidence: {
+          text: `Advertised Specs: ${specSummary}`,
+          visualSnippet: specEntries[0][1],
+          location: 'Product Specification Banner',
+        },
+        websiteEvidence: {
+          text: `Target storefront (${websiteData.brandName}) restricted live spidering of product specification table.`,
+          sourceUrl: websiteData.contactInfo?.websiteUrl,
+          section: 'Product Technical Registry',
+        },
+        extractedPosterText: specSummary,
+        verifiedWebsiteInfo: 'Live catalog spec sheet unverified due to crawler restrictions',
+        relevantKbReference: 'CP-SPEC-204 / Hardware Claim Substantiation Standard',
+        explanation: `The poster advertises explicit hardware capabilities (${specSummary}). Live storefront crawling was restricted by host policy, preventing automatic verification against the authoritative spec registry. Reviewer manual verification against the product datasheet is required.`,
+        suggestedCorrection: `Verify that advertised battery, camera, display, and storage specs match official manufacturer spec sheet.`,
+        confidenceScore: 0.88,
+        verificationStatus: 'Needs_Verification',
+      });
+    } else {
+      const websiteHasSpecs = websiteData.specifications && Object.keys(websiteData.specifications).length > 0;
+      if (!websiteHasSpecs) {
+        specsStatus = 'Unable to Verify';
+        specsDiff = `Advertised specifications (${specSummary}) cannot be substantiated because website does not publish detailed device spec sheet.`;
+        proofCards.push({
+          issueId: nextIssueId(),
+          title: 'Hardware Specifications Verification Required',
+          category: 'specification_verification_required',
+          severity: 'Medium',
+          posterEvidence: {
+            text: `Advertised Specs: ${specSummary}`,
+            visualSnippet: specEntries[0][1],
+            location: 'Product Specification Banner',
+          },
+          websiteEvidence: {
+            text: `Public website for ${websiteData.brandName} does not publish verified technical datasheet for advertised product.`,
+            sourceUrl: websiteData.contactInfo?.websiteUrl,
+            section: 'Product Technical Registry',
+          },
+          extractedPosterText: specSummary,
+          verifiedWebsiteInfo: 'Unable to Verify: Datasheet not published on official domain',
+          relevantKbReference: 'CP-SPEC-204 / Hardware Claim Substantiation Standard',
+          explanation: `The poster advertises explicit hardware capabilities (${specSummary}). The submitted official website does not publish the technical engineering specifications for this device. Verification against manufacturer spec sheet required.`,
+          suggestedCorrection: `Verify advertised specifications against official OEM product documentation.`,
+          confidenceScore: 0.88,
+          verificationStatus: 'Needs_Verification',
+        });
+      } else {
+        specsStatus = 'Match';
+        specsDiff = `Advertised technical specifications (${specSummary}) align with catalog specifications.`;
+      }
+    }
+
+    detectedIssuesSummary.push({
+      type: 'product_specifications',
+      title: 'Hardware Specifications & Technical Claims',
+      status: specsStatus,
+      severity: specsStatus === 'Mismatch' ? 'High' : (specsStatus === 'Unable to Verify' ? 'Medium' : 'Low'),
+      difference: specsDiff,
+    });
+  }
+
+  // ─────────────────────────────────────────────────────────────
   // SIDE-BY-SIDE MATRIX GENERATION
   // ─────────────────────────────────────────────────────────────
   const sideBySideComparison = {
     brandName: {
       website: websiteData.brandName || 'Official Registered Trademark',
-      poster: posterData.brandName || (hasNoPosterText ? '(No text detected on poster)' : 'Detected on Creative'),
+      poster: posterData.brandName || (hasNoPosterText ? 'No text on poster' : 'Unclear extracted brand'),
       status: brandNameStatus,
     },
     logo: {
-      website: `Official logo at ${websiteData.officialLogoUrl || 'website header'}`,
-      poster: posterData.logoDetected ? `${posterData.brandName || 'Brand'} mark visible` : 'No logo detected',
+      website: websiteData.officialLogoUrl || `Official ${websiteData.brandName} Brandmark`,
+      poster: posterData.logoDetected ? `Detected ${posterData.brandName || 'Brand'} Brandmark` : 'Unclear OCR/visual detection',
       status: logoStatus,
     },
     productDetails: {
-      website: (websiteData.categories || []).slice(0, 3).join(', ') || 'Official Catalog Items',
-      poster: (posterData.products || []).slice(0, 3).join(', ') || (hasNoPosterText ? 'No products on poster' : 'No products detected'),
+      website: (websiteData.categories || websiteData.products || []).slice(0, 3).join(', ') || 'Official Catalog Items',
+      poster: (posterData.products || []).slice(0, 3).join(', ') || 'No products detected',
       status: productStatus,
     },
     price: {
@@ -941,18 +1198,18 @@ export const compareWebsiteAndPoster = ({
       status: priceStatus,
     },
     offers: {
-      website: (websiteData.discounts || []).slice(0, 2).join(', ') || (websiteData.hasPublishedDiscounts ? 'Authorized Promotional Rate Card' : 'No Public Discount Listed'),
-      poster: (posterData.discounts || []).slice(0, 2).join(', ') || 'No discounts detected',
-      status: maxPosterDiscount > 0 && isBrandMismatch ? 'Mismatch' : (maxPosterDiscount > 0 && !websiteData.hasPublishedDiscounts ? 'Needs_Verification' : 'Match'),
+      website: (websiteData.discounts || []).slice(0, 2).join(', ') || (websiteData.hasPublishedDiscounts ? 'Authorized Rate Card' : 'No Public Discount Listed'),
+      poster: (posterData.discounts || []).slice(0, 2).join(', ') || (maxPosterDiscount > 0 ? `${maxPosterDiscount}% OFF` : 'No offers on poster'),
+      status: offersStatus,
     },
     contactInfo: {
       website: websiteSupport || websiteData.contactInfo?.email || 'Support Directory',
-      poster: posterSupport || (hasNoPosterText ? 'No contact on poster' : 'Not on poster'),
+      poster: posterSupport || 'Not on poster',
       status: contactStatus,
     },
     websiteUrl: {
       website: websiteData.contactInfo?.websiteUrl || 'Official Domain',
-      poster: (posterData.urls || [])[0] || (hasNoPosterText ? 'No URL on poster' : 'No URL printed on poster'),
+      poster: (posterData.urls || [])[0] || 'No URL printed',
       status: urlStatus,
     },
     brandColors: {
@@ -961,6 +1218,14 @@ export const compareWebsiteAndPoster = ({
       status: colorStatus,
     },
   };
+
+  if (specEntries.length > 0) {
+    sideBySideComparison.specifications = {
+      website: isCrawlBlocked ? 'Catalog Spec Verification Pending' : 'Official Catalog Specs',
+      poster: specEntries.map(([k, v]) => `${v}`).join(', '),
+      status: specsStatus,
+    };
+  }
 
   // ─────────────────────────────────────────────────────────────
   // MATHEMATICAL COMPLIANCE SCORE & METRICS

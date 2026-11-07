@@ -185,6 +185,8 @@ export const analyzePosterAsset = async ({
   const bankOffers = extractBankOffers(rawText);
   const legalDisclaimers = extractLegalDisclaimers(rawText);
   const prices = extractPrices(rawText);
+  const priceDetails = extractPriceDetails(rawText);
+  const specifications = extractSpecifications(rawText);
   const discounts = extractDiscounts(rawText);
   const emails = extractEmails(rawText);
   const phones = extractPhones(rawText);
@@ -207,6 +209,8 @@ export const analyzePosterAsset = async ({
     logoUrl: posterUrl || null,
     products,
     prices,
+    priceDetails,
+    specifications,
     discounts,
     contactInfo: {
       email: emails[0] || '',
@@ -483,26 +487,106 @@ function extractUrls(text) {
   return [...new Set(matches)];
 }
 
-function extractProducts(text, hint) {
+export function extractProducts(text, hint) {
   const products = [];
   const lines = text.split('\n').map(l => l.trim()).filter(Boolean);
   const patterns = [
-    /(?:mobiles?|smartphones?|iphone|samsung|oneplus|redmi)/i,
-    /(?:laptops?|macbook|dell|hp|lenovo)/i,
-    /(?:echo|alexa|fire\s*tv|kindle)/i,
+    /(?:mobiles?|smartphones?|iphone|samsung|galaxy|oneplus|redmi|motorola|moto|realme|vivo|oppo|pixel|xiaomi|poco|nothing)/i,
+    /(?:laptops?|macbook|dell|hp|lenovo|thinkpad|asus|acer)/i,
+    /(?:echo|alexa|fire\s*tv|kindle|ipad|tablet)/i,
     /(?:smart\s*tvs?|televisions?|appliances?|refrigerators?|washing\s*machines?)/i,
     /(?:fashion|apparel|clothing|kurtas?|sarees?|dresses?|t-shirts?|jeans)/i,
     /(?:footwear|shoes?|sneakers?)/i,
-    /(?:headphones?|earbuds?|smartwatches?)/i,
+    /(?:headphones?|earbuds?|smartwatches?|airpods)/i,
     /(?:beauty|skincare|cosmetics)/i,
     /(?:groceries|fresh|supermarket)/i,
   ];
+
+  // Specific Model Pattern match (e.g. Motorola G Max, Galaxy S24, iPhone 15)
+  for (const m of text.matchAll(/\b(?:Motorola|Moto|Samsung|Galaxy|Apple|iPhone|OnePlus|Xiaomi|Redmi|Realme|Vivo|Oppo|Pixel|Nothing)\s+[A-Za-z0-9\s+-]{2,30}\b/gi)) {
+    const candidate = m[0].trim();
+    if (candidate.length < 50 && !products.includes(candidate)) {
+      products.push(candidate);
+    }
+  }
+
   for (const line of lines) {
-    if (patterns.some(p => p.test(line)) && line.length < 80) {
+    if (patterns.some(p => p.test(line)) && line.length < 80 && !products.includes(line)) {
       products.push(line);
     }
   }
   return [...new Set(products)].slice(0, 8);
+}
+
+export function extractSpecifications(text) {
+  if (!text) return {};
+  const specs = {};
+
+  // Battery (e.g. 6000mAh, 5000 mAh)
+  const batteryMatch = text.match(/\b(\d{3,5}\s*mAh)\b/i);
+  if (batteryMatch) specs.battery = batteryMatch[1].replace(/\s/g, '');
+
+  // Camera (e.g. 50MP AI, 108MP Quad, 50MP OIS, 48MP)
+  const cameraMatch = text.match(/\b(\d{1,3}\s*MP(?:\s*(?:\+\s*\d{1,3}\s*MP)*)?(?:\s*(?:AI|OIS|Triple|Quad|Dual|Primary|Rear|Front))?)\b/i);
+  if (cameraMatch) specs.camera = cameraMatch[1].trim();
+
+  // Display (e.g. 6.8-inch FHD+, 6.7" AMOLED, 15.6 inch)
+  const displayMatch = text.match(/\b(\d{1,2}(?:\.\d{1,2})?[\s-]*(?:inch|")(?:\s*(?:FHD\+|AMOLED|OLED|HD\+|LCD|Super AMOLED))?)\b/i);
+  if (displayMatch) specs.display = displayMatch[1].trim();
+
+  // RAM (e.g. 8GB RAM, 12GB RAM)
+  const ramMatch = text.match(/\b(\d{1,2}\s*GB)\s*RAM\b/i);
+  if (ramMatch) specs.ram = ramMatch[1].replace(/\s/g, '');
+
+  // Storage (e.g. 128GB, 256GB, 1TB)
+  const storageMatch = text.match(/\b(\d{2,4}\s*GB|\d\s*TB)\s*(?:Storage|ROM|Internal)?\b/i);
+  if (storageMatch) specs.storage = storageMatch[1].replace(/\s/g, '');
+
+  // Processor (e.g. Snapdragon 695, MediaTek Dimensity 7050, A17 Pro)
+  const procMatch = text.match(/\b(?:Snapdragon|MediaTek(?:\s*Dimensity)?|Dimensity|Bionic\s*A\d+|Exynos|Intel(?:\s*Core)?|Ryzen|Tensor)\s*[A-Za-z0-9\s-]{2,20}\b/i);
+  if (procMatch) specs.processor = procMatch[0].trim();
+
+  return specs;
+}
+
+export function extractPriceDetails(text) {
+  const allPrices = extractPrices(text);
+  let sellingPrice = '';
+  let originalPrice = '';
+
+  const originalMatch = text.match(/(?:MRP|Original|Was|List Price|Regular Price)[:\s]*([₹$]\s*[\d,]+(?:\.\d{1,2})?)/i);
+  if (originalMatch) originalPrice = originalMatch[1].replace(/\s/g, '');
+
+  const sellingMatch = text.match(/(?:Now|Only|Deal Price|Special Price|Offer Price|Sale Price)[:\s]*([₹$]\s*[\d,]+(?:\.\d{1,2})?)/i);
+  if (sellingMatch) sellingPrice = sellingMatch[1].replace(/\s/g, '');
+
+  if (allPrices.length >= 2) {
+    const parsed = allPrices.map(p => ({
+      raw: p,
+      val: parseFloat(p.replace(/[^\d.]/g, '')),
+    })).filter(x => !isNaN(x.val)).sort((a, b) => b.val - a.val);
+
+    if (parsed.length >= 2) {
+      if (!originalPrice) originalPrice = parsed[0].raw;
+      if (!sellingPrice) sellingPrice = parsed[parsed.length - 1].raw;
+    }
+  }
+
+  let calculatedDiscount = null;
+  if (originalPrice && sellingPrice) {
+    const oVal = parseFloat(originalPrice.replace(/[^\d.]/g, ''));
+    const sVal = parseFloat(sellingPrice.replace(/[^\d.]/g, ''));
+    if (oVal > sVal && oVal > 0) {
+      calculatedDiscount = Math.round(((oVal - sVal) / oVal) * 100);
+    }
+  }
+
+  return {
+    allPrices,
+    sellingPrice,
+    originalPrice,
+    calculatedDiscount,
+  };
 }
 
 function estimateDominantColor(text, brandName) {

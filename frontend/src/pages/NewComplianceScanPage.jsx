@@ -18,6 +18,52 @@ import {
 import api from '../api/client';
 import { useAuth } from '../context/AuthContext';
 
+const VIOLATIONS_PRESET_POSTER = `data:image/svg+xml;utf8,${encodeURIComponent(
+  `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="1000" viewBox="0 0 800 1000">
+    <defs>
+      <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stop-color="#131921"/>
+        <stop offset="50%" stop-color="#232f3e"/>
+        <stop offset="100%" stop-color="#FF9900"/>
+      </linearGradient>
+    </defs>
+    <rect width="800" height="1000" fill="url(#bg)"/>
+    <rect x="40" y="40" width="720" height="920" rx="20" fill="#ffffff" fill-opacity="0.05" stroke="#FF9900" stroke-width="3"/>
+    <text x="400" y="160" font-family="Arial, sans-serif" font-size="48" font-weight="900" fill="#FF9900" text-anchor="middle">amazon</text>
+    <text x="400" y="240" font-family="Arial, sans-serif" font-size="34" font-weight="bold" fill="#ffffff" text-anchor="middle">GREAT INDIAN FESTIVAL</text>
+    <rect x="120" y="290" width="560" height="90" rx="15" fill="#FF9900"/>
+    <text x="400" y="350" font-family="Arial, sans-serif" font-size="36" font-weight="900" fill="#111111" text-anchor="middle">UP TO 80% OFF</text>
+    <text x="400" y="440" font-family="Arial, sans-serif" font-size="22" font-weight="bold" fill="#ffffff" text-anchor="middle">On Smartphones, Laptops &amp; Appliances!</text>
+    <rect x="150" y="480" width="500" height="60" rx="10" fill="#ffffff" fill-opacity="0.15"/>
+    <text x="400" y="520" font-family="Arial, sans-serif" font-size="20" fill="#FFD814" text-anchor="middle">10% Instant Discount on SBI Cards</text>
+    <text x="400" y="600" font-family="Arial, sans-serif" font-size="20" fill="#ffffff" text-anchor="middle">Fast Delivery with Prime | 7-Day Replacement</text>
+    <rect x="250" y="680" width="300" height="70" rx="35" fill="#FFD814"/>
+    <text x="400" y="725" font-family="Arial, sans-serif" font-size="24" font-weight="bold" fill="#111111" text-anchor="middle">Shop Now</text>
+    <text x="400" y="820" font-family="Arial, sans-serif" font-size="14" fill="#aaaaaa" text-anchor="middle">www.amazon.in | Customer Support: 1800-3000-9009</text>
+    <text x="400" y="880" font-family="Arial, sans-serif" font-size="12" fill="#888888" text-anchor="middle">*Terms &amp; conditions apply. Limited period festival offer.</text>
+  </svg>`
+)}`;
+
+const CLEAN_PRESET_POSTER = `data:image/svg+xml;utf8,${encodeURIComponent(
+  `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="1000" viewBox="0 0 800 1000">
+    <defs>
+      <linearGradient id="cleanbg" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stop-color="#4A3B79"/>
+        <stop offset="50%" stop-color="#7764B8"/>
+        <stop offset="100%" stop-color="#9C8CD9"/>
+      </linearGradient>
+    </defs>
+    <rect width="800" height="1000" fill="url(#cleanbg)"/>
+    <rect x="40" y="40" width="720" height="920" rx="20" fill="#ffffff" fill-opacity="0.08" stroke="#ffffff" stroke-width="2"/>
+    <text x="400" y="200" font-family="Arial, sans-serif" font-size="42" font-weight="900" fill="#ffffff" text-anchor="middle">OFFICIAL CAMPAIGN</text>
+    <text x="400" y="270" font-family="Arial, sans-serif" font-size="26" font-weight="bold" fill="#E1F0E2" text-anchor="middle">Brand Compliant Creative</text>
+    <rect x="180" y="340" width="440" height="80" rx="15" fill="#ffffff"/>
+    <text x="400" y="392" font-family="Arial, sans-serif" font-size="30" font-weight="900" fill="#7764B8" text-anchor="middle">UP TO 20% OFF</text>
+    <text x="400" y="480" font-family="Arial, sans-serif" font-size="20" fill="#ffffff" text-anchor="middle">Authorized Brand Identity &amp; Catalog Alignment</text>
+    <text x="400" y="550" font-family="Arial, sans-serif" font-size="16" fill="#F0ECF8" text-anchor="middle">Verified Against Official Domain Registry</text>
+  </svg>`
+)}`;
+
 export default function NewComplianceScanPage() {
   const { user } = useAuth();
   const navigate = useNavigate();
@@ -29,7 +75,7 @@ export default function NewComplianceScanPage() {
   const [campaignDescription, setCampaignDescription] = useState('Multi-channel pre-publication advertising poster review against official website.');
   const [samplePresetKey, setSamplePresetKey] = useState('');
   const [posterFile, setPosterFile] = useState(null);
-  const [posterPreview, setPosterPreview] = useState('https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=800');
+  const [posterPreview, setPosterPreview] = useState('');
   
   const [loading, setLoading] = useState(false);
   const [scanStep, setScanStep] = useState(0);
@@ -52,6 +98,22 @@ export default function NewComplianceScanPage() {
     'Saving results and generating Proof Cards...',
   ];
 
+  const handleWebsiteUrlChange = (e) => {
+    const val = e.target.value;
+    setWebsiteUrl(val);
+    try {
+      const parsed = new URL(val.startsWith('http') ? val : `https://${val}`);
+      const domainParts = parsed.hostname.replace(/^www\./, '').split('.');
+      if (domainParts[0] && domainParts[0].length >= 3) {
+        const rawBrand = domainParts[0];
+        const inferred = rawBrand.charAt(0).toUpperCase() + rawBrand.slice(1);
+        if (!companyName || companyName === 'TechNova Global' || companyName === 'Flipkart' || companyName === 'Amazon' || companyName === 'Myntra') {
+          setCompanyName(inferred);
+        }
+      }
+    } catch {}
+  };
+
   const handleFileChange = (e) => {
     const file = e.target.files[0];
     if (file) {
@@ -69,10 +131,10 @@ export default function NewComplianceScanPage() {
     setSamplePresetKey(key);
     setPosterFile(null);
     if (key === 'clean') {
-      setPosterPreview('https://images.unsplash.com/photo-1557804506-669a67965ba0?w=800');
+      setPosterPreview(CLEAN_PRESET_POSTER);
       setCampaignName(`${companyName || 'Brand'} Clean Compliant Creative`);
     } else {
-      setPosterPreview('https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=800');
+      setPosterPreview(VIOLATIONS_PRESET_POSTER);
       setCampaignName(`${companyName || 'Brand'} Promo (Intentional Mismatches)`);
     }
   };
@@ -83,6 +145,11 @@ export default function NewComplianceScanPage() {
 
     if (!companyName.trim() || !websiteUrl.trim() || !campaignName.trim()) {
       setError('Please provide Company Name, Official Website URL, and Campaign Name.');
+      return;
+    }
+
+    if (!posterFile && !samplePresetKey && !posterPreview) {
+      setError('Please upload an advertising poster file (PNG, JPG, JPEG, WEBP, or PDF) or choose a demo evaluation preset below.');
       return;
     }
 
@@ -252,8 +319,8 @@ export default function NewComplianceScanPage() {
                     type="url"
                     required
                     value={websiteUrl}
-                    onChange={(e) => setWebsiteUrl(e.target.value)}
-                    placeholder="https://technova.io"
+                    onChange={handleWebsiteUrlChange}
+                    placeholder="https://www.flipkart.com"
                     className="w-full pl-9 pr-3 py-2 rounded-xl bg-white border border-[#E3E3E7] text-[#171717] text-xs focus:outline-none focus:border-[#7764B8]"
                   />
                 </div>
@@ -426,17 +493,31 @@ export default function NewComplianceScanPage() {
             </h3>
 
             <div className="rounded-xl overflow-hidden border border-[#E3E3E7] bg-[#F8F8FA] aspect-[4/5] relative flex items-center justify-center group shadow-sm">
-              <img
-                src={posterPreview}
-                alt="Poster preview"
-                className="w-full h-full object-cover group-hover:scale-102 transition-transform duration-300"
-              />
-              <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent p-3 text-white">
-                <p className="text-[11px] font-bold truncate">{campaignName}</p>
-                <p className="text-[9px] text-white/80">
-                  {companyName} • {websiteUrl.replace(/^https?:\/\//, '')}
-                </p>
-              </div>
+              {posterPreview ? (
+                <>
+                  <img
+                    src={posterPreview}
+                    alt="Poster preview"
+                    className="w-full h-full object-contain bg-[#171717]/5 group-hover:scale-102 transition-transform duration-300"
+                  />
+                  <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent p-3 text-white">
+                    <p className="text-[11px] font-bold truncate">{campaignName}</p>
+                    <p className="text-[9px] text-white/80">
+                      {companyName} • {websiteUrl.replace(/^https?:\/\//, '')}
+                    </p>
+                  </div>
+                </>
+              ) : (
+                <div className="p-6 text-center space-y-2">
+                  <div className="w-12 h-12 rounded-2xl bg-[#F0ECF8] text-[#7764B8] border border-[#B8AED4] flex items-center justify-center mx-auto">
+                    <UploadCloud className="w-6 h-6" />
+                  </div>
+                  <div className="text-xs font-bold text-[#171717]">No Poster Uploaded Yet</div>
+                  <p className="text-[11px] text-[#666666] leading-relaxed max-w-[200px] mx-auto">
+                    Upload your advertising creative above, or click a demo evaluation preset.
+                  </p>
+                </div>
+              )}
             </div>
 
             <div className="text-[11px] text-[#666666] space-y-1">

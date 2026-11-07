@@ -239,9 +239,17 @@ export const submitComplianceScan = async (req, res) => {
     }
 
     // Validate URL format
+    let resolvedCompanyName = companyName;
     try {
       const urlToCheck = websiteUrl.startsWith('http') ? websiteUrl : `https://${websiteUrl}`;
-      new URL(urlToCheck);
+      const parsed = new URL(urlToCheck);
+      const domainParts = parsed.hostname.replace(/^www\./, '').split('.');
+      if (domainParts[0] && domainParts[0].length >= 3) {
+        const inferred = domainParts[0].charAt(0).toUpperCase() + domainParts[0].slice(1);
+        if (!companyName || companyName === 'TechNova Global') {
+          resolvedCompanyName = inferred;
+        }
+      }
     } catch {
       return res.status(400).json({
         success: false,
@@ -265,7 +273,7 @@ export const submitComplianceScan = async (req, res) => {
     // Build the initial scan record (status: PENDING — no analysis yet)
     const initialScanData = {
       scanId,
-      companyName,
+      companyName: resolvedCompanyName,
       websiteUrl,
       campaignName,
       campaignDescription: campaignDescription || 'Pre-publication brand compliance audit',

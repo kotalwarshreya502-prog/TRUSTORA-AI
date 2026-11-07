@@ -16,7 +16,11 @@ export class ErrorBoundary extends React.Component {
   }
 
   handleReload = () => {
-    window.location.href = '/';
+    window.location.reload();
+  };
+
+  handleRetry = () => {
+    this.setState({ hasError: false, error: null });
   };
 
   render() {
@@ -29,22 +33,34 @@ export class ErrorBoundary extends React.Component {
             </div>
             <h2 className="text-xl font-bold text-[#171717]">Workspace Interface Refresh Required</h2>
             <p className="text-xs text-[#666666] leading-relaxed">
-              TRUSTORA encountered a rendering notice while updating the brand interface. Please refresh your browser or return to the main dashboard.
+              TRUSTORA encountered a temporary rendering condition while updating the brand interface. You can retry immediately or refresh the application.
             </p>
+            {this.state.error?.message && (
+              <div className="p-2.5 rounded-lg bg-[#F8F8FA] border border-[#E3E3E7] text-[11px] font-mono text-[#D9534F] text-left break-words max-h-24 overflow-y-auto">
+                {this.state.error.message}
+              </div>
+            )}
             <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-2">
               <button
-                onClick={this.handleReload}
-                className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-[#7764B8] hover:bg-[#6653A5] text-white text-xs font-semibold shadow-subtle flex items-center justify-center space-x-1.5 transition-all"
+                onClick={this.handleRetry}
+                className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-[#7764B8] hover:bg-[#6653A5] text-white text-xs font-semibold shadow-subtle flex items-center justify-center space-x-1.5 transition-all"
               >
                 <RefreshCw className="w-3.5 h-3.5" />
-                <span>Reload Application</span>
+                <span>Try Again</span>
+              </button>
+              <button
+                onClick={this.handleReload}
+                className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-white hover:bg-[#F8F8FA] border border-[#E3E3E7] text-[#171717] text-xs font-semibold shadow-subtle flex items-center justify-center space-x-1.5 transition-all"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>Reload Page</span>
               </button>
               <a
                 href="/dashboard"
-                className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-white hover:bg-[#F8F8FA] border border-[#E3E3E7] text-[#171717] text-xs font-semibold shadow-subtle flex items-center justify-center space-x-1.5 transition-all"
+                className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-white hover:bg-[#F8F8FA] border border-[#E3E3E7] text-[#666666] hover:text-[#171717] text-xs font-semibold shadow-subtle flex items-center justify-center space-x-1.5 transition-all"
               >
                 <Home className="w-3.5 h-3.5" />
-                <span>Open Dashboard</span>
+                <span>Dashboard</span>
               </a>
             </div>
           </div>
