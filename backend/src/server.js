@@ -113,9 +113,15 @@ app.use('/api/dashboard', dashboardRoutes);
 // Global Error Handler with Multer Error Handling
 app.use((err, req, res, next) => {
   if (err instanceof multer.MulterError || (err && err.message && err.message.includes('Unsupported file format'))) {
+    let clientMessage = err.message;
+    if (err.code === 'LIMIT_FIELD_VALUE') {
+      clientMessage = 'One of the submitted fields is too large. Please upload the file directly.';
+    } else if (err.code === 'LIMIT_FILE_SIZE') {
+      clientMessage = 'The uploaded poster file exceeds the 50MB size limit. Please upload an image under 50MB.';
+    }
     return res.status(400).json({
       success: false,
-      message: err.message,
+      message: clientMessage,
     });
   }
   console.error('[TRUSTORA Server Error]:', err.stack);

@@ -31,6 +31,9 @@ const fileFilter = (req, file, cb) => {
 
 export const upload = multer({
   storage,
-  limits: { fileSize: 25 * 1024 * 1024 }, // 25MB limit
+  limits: {
+    fileSize: 50 * 1024 * 1024,  // 50MB file size limit
+    fieldSize: 50 * 1024 * 1024, // 50MB field size limit (prevents "Field value too long" error)
+  },
   fileFilter,
 });

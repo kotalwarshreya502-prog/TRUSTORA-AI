@@ -194,9 +194,6 @@ export default function NewComplianceScanPage() {
       if (posterFile) {
         formData.append('posterFile', posterFile);
         formData.append('posterFileName', posterFile.name);
-        if (posterPreview) {
-          formData.append('posterUrl', posterPreview);
-        }
         formData.append('samplePresetKey', '');
         formData.append('isDemoPreset', 'false');
       } else if (samplePresetKey) {
