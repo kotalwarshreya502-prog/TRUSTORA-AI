@@ -1117,3 +1117,156 @@ export const requestChangesOnScan = async (req, res) => {
     return res.status(500).json({ success: false, message: error.message });
   }
 };
+
+/**
+ * Manager forwards verified scan to Admin Gate
+ */
+export const forwardScanToAdmin = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { comments } = req.body;
+    const actor = req.user || { name: 'Manager', role: 'Manager', _id: 'usr_mgr' };
+
+    let scan = null;
+    if (isDbConnected()) {
+      scan = await ComplianceScan.findOne(scanQueryFilter(id));
+    } else {
+      scan = (store.data.scans || []).find(s => s.scanId === id || s._id === id);
+    }
+
+    if (!scan) return res.status(404).json({ success: false, message: 'Scan not found' });
+
+    scan.status = 'PENDING_ADMIN_REVIEW';
+    scan.auditTrail.push({
+      action: 'FORWARDED_TO_ADMIN',
+      performedBy: actor.name,
+      role: actor.role,
+      timestamp: new Date(),
+      note: comments || 'Manager verified recommendations and forwarded to Admin Gate',
+    });
+
+    if (isDbConnected()) {
+      await scan.save();
+
+      const campaign = await Campaign.findOne({ name: scan.campaignName });
+      if (campaign) {
+        campaign.status = 'Pending_Admin_Review';
+        await campaign.save();
+      }
+
+      const admins = await User.find({ role: 'Admin', isActive: true });
+      for (const a of admins) {
+        await Notification.create({
+          userId: a._id,
+          recipientRole: 'Admin',
+          title: 'Campaign at Admin Approval Gate',
+          message: `Manager ${actor.name} forwarded scan "${scan.campaignName}" for Admin sign-off.`,
+          type: 'campaign_submitted',
+          campaignId: scan.scanId,
+          link: `/admin/dashboard`,
+        });
+      }
+
+      await logAuditEvent({
+        userId: actor._id.toString(),
+        userName: actor.name,
+        userEmail: actor.email || '',
+        userRole: actor.role,
+        category: 'Workflow',
+        action: 'FORWARDED_TO_ADMIN',
+        entityType: 'ComplianceScan',
+        entityId: scan.scanId,
+        details: `Manager ${actor.name} forwarded scan "${scan.campaignName}" to Admin Gate. Note: ${comments || 'Verified recommendations'}`
+      });
+    }
+
+    return res.json({
+      success: true,
+      message: 'Scan forwarded to Admin Approval Gate successfully.',
+      scan
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+/**
+ * Assign Reviewer to Scan (Manager Action)
+ */
+export const assignReviewerToScan = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { reviewerId, note } = req.body;
+    const actor = req.user || { name: 'Manager', role: 'Manager', _id: 'usr_mgr' };
+
+    let scan = null;
+    if (isDbConnected()) {
+      scan = await ComplianceScan.findOne(scanQueryFilter(id));
+    } else {
+      scan = (store.data.scans || []).find(s => s.scanId === id || s._id === id);
+    }
+
+    if (!scan) return res.status(404).json({ success: false, message: 'Scan not found' });
+
+    let reviewer = null;
+    if (isDbConnected()) {
+      if (reviewerId) reviewer = await User.findById(reviewerId);
+      if (!reviewer) reviewer = await User.findOne({ role: 'Reviewer', isActive: true });
+    } else {
+      reviewer = (store.data.users || []).find(u => u.role === 'Reviewer');
+    }
+
+    if (!reviewer) return res.status(404).json({ success: false, message: 'Reviewer not found' });
+
+    scan.assignedReviewer = reviewer._id;
+    scan.status = 'PENDING_REVIEWER';
+    scan.auditTrail.push({
+      action: 'REVIEWER_ASSIGNED',
+      performedBy: actor.name,
+      role: actor.role,
+      timestamp: new Date(),
+      note: `Assigned to Reviewer ${reviewer.name}. Note: ${note || 'Standard assignment'}`
+    });
+
+    if (isDbConnected()) {
+      await scan.save();
+
+      const campaign = await Campaign.findOne({ name: scan.campaignName });
+      if (campaign) {
+        campaign.assignedReviewer = reviewer._id;
+        campaign.status = 'Pending_Reviewer';
+        await campaign.save();
+      }
+
+      await Notification.create({
+        userId: reviewer._id,
+        recipientRole: 'Reviewer',
+        title: 'New Campaign Assigned for Compliance Review',
+        message: `${actor.role} ${actor.name} assigned "${scan.campaignName}" to you for compliance verification.`,
+        type: 'campaign_submitted',
+        campaignId: scan.scanId,
+        link: `/dashboard/scans/${scan.scanId}`,
+      });
+
+      await logAuditEvent({
+        userId: actor._id.toString(),
+        userName: actor.name,
+        userEmail: actor.email || '',
+        userRole: actor.role,
+        category: 'Workflow',
+        action: 'REVIEWER_ASSIGNED',
+        entityType: 'ComplianceScan',
+        entityId: scan.scanId,
+        details: `${actor.role} ${actor.name} assigned reviewer ${reviewer.name} to "${scan.campaignName}".`
+      });
+    }
+
+    return res.json({
+      success: true,
+      message: `Reviewer ${reviewer.name} assigned to scan successfully.`,
+      scan
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};

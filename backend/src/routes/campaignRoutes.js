@@ -12,6 +12,8 @@ import {
   resubmitCampaign,
   approveCampaign,
   rejectCampaign,
+  assignReviewer,
+  forwardToAdmin,
 } from '../controllers/campaignController.js';
 import { protect, authorize } from '../middleware/auth.js';
 import { upload } from '../middleware/upload.js';
@@ -33,5 +35,7 @@ router.post('/:id/recommend', protect, authorize('Reviewer', 'Admin'), forwardTo
 router.post('/:id/resubmit', protect, resubmitCampaign);
 router.post('/:id/approve', protect, authorize('Manager', 'Admin'), approveCampaign);
 router.post('/:id/reject', protect, authorize('Manager', 'Admin'), rejectCampaign);
+router.post('/:id/assign-reviewer', protect, authorize('Manager', 'Admin'), assignReviewer);
+router.post('/:id/forward-to-admin', protect, authorize('Manager', 'Admin'), forwardToAdmin);
 
 export default router;

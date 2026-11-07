@@ -98,6 +98,50 @@ export default function ManagerDashboard() {
     }
   };
 
+  const handleForwardToAdmin = async (camp) => {
+    const note = prompt('Optional note for Administrator Gate review:');
+    try {
+      setActionLoading(true);
+      if (camp.isScan) {
+        const res = await api.post(`/scans/${camp.scanId || camp._id}/forward-to-admin`, { comments: note });
+        if (res.data?.success) {
+          alert('Campaign forwarded to Admin Approval Gate successfully!');
+          fetchManagerData();
+        }
+      } else {
+        const res = await api.post(`/campaigns/${camp._id}/forward-to-admin`, { note });
+        if (res.data?.success) {
+          alert('Campaign forwarded to Admin Approval Gate successfully!');
+          fetchManagerData();
+        }
+      }
+    } catch (err) {
+      alert(err.response?.data?.message || err.message);
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleAssignReviewer = async (camp) => {
+    const email = prompt('Enter Reviewer email to assign (leave empty for default reviewer@technova.io):', 'reviewer@technova.io');
+    if (email === null) return;
+    try {
+      setActionLoading(true);
+      const res = await api.post(
+        camp.isScan ? `/scans/${camp.scanId || camp._id}/assign-reviewer` : `/campaigns/${camp._id}/assign-reviewer`,
+        { reviewerEmail: email || 'reviewer@technova.io' }
+      );
+      if (res.data?.success) {
+        alert(res.data.message || 'Reviewer assigned successfully!');
+        fetchManagerData();
+      }
+    } catch (err) {
+      alert(err.response?.data?.message || err.message);
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
   const metrics = data?.metrics || {};
 
   return (
@@ -238,6 +282,13 @@ export default function ManagerDashboard() {
                           Request Changes
                         </button>
                         <button
+                          onClick={() => handleForwardToAdmin(camp)}
+                          disabled={actionLoading}
+                          className="px-2.5 py-1.5 rounded-lg bg-[#F0ECF8] hover:bg-[#E2DCF3] border border-[#B8AED4] text-[#7764B8] text-[11px] font-bold shadow-xs transition-all"
+                        >
+                          Forward to Admin
+                        </button>
+                        <button
                           onClick={() => handleManagerApprove(camp)}
                           disabled={actionLoading}
                           className="px-3 py-1.5 rounded-lg bg-[#378748] hover:bg-[#2e703c] text-white text-[11px] font-bold shadow-xs transition-all"
@@ -288,7 +339,14 @@ export default function ManagerDashboard() {
                           {camp.status}
                         </span>
                       </td>
-                      <td className="py-3 px-4 text-right">
+                      <td className="py-3 px-4 text-right space-x-2">
+                        <button
+                          onClick={() => handleAssignReviewer(camp)}
+                          disabled={actionLoading}
+                          className="px-2.5 py-1.5 rounded-lg bg-[#F0ECF8] hover:bg-[#E2DCF3] border border-[#B8AED4] text-[#7764B8] text-[11px] font-bold shadow-xs transition-all"
+                        >
+                          Assign Reviewer
+                        </button>
                         <Link
                           to={camp.scanId ? `/dashboard/scans/${camp.scanId}` : `/dashboard/campaigns/${camp._id}`}
                           className="px-2.5 py-1.5 rounded-lg bg-white border border-[#E3E3E7] text-[#171717] text-[11px] font-semibold hover:bg-[#F8F8FA]"

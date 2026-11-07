@@ -6,7 +6,9 @@ import { useAuth } from '../context/AuthContext';
 
 export default function AuditLogsPage() {
   const { user } = useAuth();
+  const [activeView, setActiveView] = useState('ledger'); // 'ledger' | 'activities'
   const [logs, setLogs] = useState([]);
+  const [activities, setActivities] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('ALL');
@@ -14,15 +16,22 @@ export default function AuditLogsPage() {
   const [verifyingChain, setVerifyingChain] = useState(false);
 
   useEffect(() => {
-    fetchLogs();
-  }, []);
+    fetchData();
+  }, [activeView]);
 
-  const fetchLogs = async () => {
+  const fetchData = async () => {
     try {
       setLoading(true);
-      const res = await api.get('/audit-logs');
-      if (res.data?.success) {
-        setLogs(res.data.logs || []);
+      if (activeView === 'ledger') {
+        const res = await api.get('/audit-logs');
+        if (res.data?.success) {
+          setLogs(res.data.logs || []);
+        }
+      } else {
+        const res = await api.get('/activity-logs');
+        if (res.data?.success) {
+          setActivities(res.data.activities || []);
+        }
       }
     } catch (err) {
       console.warn('Audit logs fetch:', err.message);
@@ -30,6 +39,8 @@ export default function AuditLogsPage() {
       setLoading(false);
     }
   };
+
+  const fetchLogs = fetchData;
 
   const handleVerifyChain = async () => {
     try {
@@ -67,14 +78,16 @@ export default function AuditLogsPage() {
     document.body.removeChild(link);
   };
 
-  const filteredLogs = logs.filter((log) => {
+  const displayItems = activeView === 'ledger' ? logs : activities;
+
+  const filteredLogs = displayItems.filter((log) => {
     const q = searchQuery.toLowerCase();
     const matchesSearch =
       !searchQuery ||
       (log.action || '').toLowerCase().includes(q) ||
       (log.userName || log.performedBy || '').toLowerCase().includes(q) ||
       (log.userEmail || '').toLowerCase().includes(q) ||
-      (log.details || log.note || '').toLowerCase().includes(q);
+      (log.details || log.description || log.note || '').toLowerCase().includes(q);
 
     const logCat = (log.category || 'GENERAL').toUpperCase();
     const matchesCategory =
@@ -106,26 +119,63 @@ export default function AuditLogsPage() {
       <Header title="Immutable Audit Trail" />
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 pt-8 space-y-6">
+        {/* View Toggle Tabs */}
+        <div className="flex items-center space-x-2 border-b border-[#E3E3E7] pb-3 overflow-x-auto">
+          <button
+            onClick={() => setActiveView('ledger')}
+            className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center space-x-2 transition-all whitespace-nowrap ${
+              activeView === 'ledger'
+                ? 'bg-[#7764B8] text-white shadow-subtle'
+                : 'bg-white border border-[#E3E3E7] text-[#666666] hover:text-[#171717]'
+            }`}
+          >
+            <Shield className="w-4 h-4" />
+            <span>Immutable Governance Audit Ledger</span>
+            <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-black/10 ml-1">
+              {logs.length}
+            </span>
+          </button>
+
+          <button
+            onClick={() => setActiveView('activities')}
+            className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center space-x-2 transition-all whitespace-nowrap ${
+              activeView === 'activities'
+                ? 'bg-[#7764B8] text-white shadow-subtle'
+                : 'bg-white border border-[#E3E3E7] text-[#666666] hover:text-[#171717]'
+            }`}
+          >
+            <History className="w-4 h-4" />
+            <span>User Activity Logs ({user?.role === 'Admin' ? 'Global Organization' : 'My Activities'})</span>
+            <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-black/10 ml-1">
+              {activities.length}
+            </span>
+          </button>
+        </div>
+
         {/* Banner */}
         <div className="p-6 rounded-2xl bg-white border border-[#E3E3E7] shadow-card space-y-3">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center space-x-2">
               <History className="w-5 h-5 text-[#7764B8]" />
-              <h2 className="text-xl font-bold text-[#171717]">Immutable Governance Audit Ledger</h2>
+              <h2 className="text-xl font-bold text-[#171717]">
+                {activeView === 'ledger' ? 'Immutable Governance Audit Ledger' : 'User Activity Logs (Lifecycle Actions)'}
+              </h2>
               <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-[#E1F0E2] text-[#378748] border border-[#C5E4C7] font-bold">
-                SHA-256 Tamper-Chained
+                {activeView === 'ledger' ? 'SHA-256 Tamper-Chained' : 'MongoDB Atlas Persisted'}
               </span>
             </div>
 
             <div className="flex items-center space-x-2">
-              <button
-                onClick={handleVerifyChain}
-                disabled={verifyingChain}
-                className="px-3 py-1.5 rounded-xl bg-[#F0ECF8] hover:bg-[#E2DCF3] border border-[#B8AED4] text-[#7764B8] text-xs font-semibold flex items-center space-x-1.5 transition-all shadow-xs"
-              >
-                <ShieldCheck className="w-3.5 h-3.5 text-[#7764B8]" />
-                <span>{verifyingChain ? 'Verifying Hashes...' : 'Verify Hash Chain'}</span>
-              </button>
+              {activeView === 'ledger' && (
+                <button
+                  onClick={handleVerifyChain}
+                  disabled={verifyingChain}
+                  className="px-3 py-1.5 rounded-xl bg-[#F0ECF8] hover:bg-[#E2DCF3] border border-[#B8AED4] text-[#7764B8] text-xs font-semibold flex items-center space-x-1.5 transition-all shadow-xs"
+                >
+                  <ShieldCheck className="w-3.5 h-3.5 text-[#7764B8]" />
+                  <span>{verifyingChain ? 'Verifying Hashes...' : 'Verify Hash Chain'}</span>
+                </button>
+              )}
 
               <button
                 onClick={exportCSV}
@@ -206,7 +256,7 @@ export default function AuditLogsPage() {
                   <th className="py-3 px-4">Category</th>
                   <th className="py-3 px-4">Action</th>
                   <th className="py-3 px-4">Details & Rationale</th>
-                  <th className="py-3 px-4">Proof Hash</th>
+                  <th className="py-3 px-4">{activeView === 'ledger' ? 'Proof Hash' : 'Status'}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E3E3E7] font-sans">
@@ -220,8 +270,8 @@ export default function AuditLogsPage() {
                         </div>
                       ) : (
                         <div className="space-y-1">
-                          <p className="font-semibold text-[#171717]">No audit records match the current filter.</p>
-                          <p className="text-[11px] text-[#999999]">Try switching category to "ALL" or perform an action to generate audit events.</p>
+                          <p className="font-semibold text-[#171717]">No {activeView === 'ledger' ? 'audit' : 'activity'} records match the current filter.</p>
+                          <p className="text-[11px] text-[#999999]">Try switching category to "ALL" or perform an action to generate events.</p>
                         </div>
                       )}
                     </td>
@@ -247,16 +297,26 @@ export default function AuditLogsPage() {
                           {log.action}
                         </span>
                       </td>
-                      <td className="py-3 px-4 text-[#171717] max-w-sm truncate" title={log.details || log.note}>
-                        {log.details || log.note || '—'}
+                      <td className="py-3 px-4 text-[#171717] max-w-sm truncate" title={log.details || log.description || log.note}>
+                        {log.details || log.description || log.note || '—'}
                       </td>
                       <td className="py-3 px-4 font-mono text-[10px] text-[#666666] truncate max-w-[120px]">
-                        {log.proofHash || log.tamperHash ? (
-                          <span className="text-[#378748] font-bold" title={log.proofHash || log.tamperHash}>
-                            {(log.proofHash || log.tamperHash).slice(0, 14)}...
-                          </span>
+                        {activeView === 'ledger' ? (
+                          log.proofHash || log.tamperHash ? (
+                            <span className="text-[#378748] font-bold" title={log.proofHash || log.tamperHash}>
+                              {(log.proofHash || log.tamperHash).slice(0, 14)}...
+                            </span>
+                          ) : (
+                            <span className="text-[#378748] font-semibold">Verified</span>
+                          )
                         ) : (
-                          <span className="text-[#378748] font-semibold">Verified</span>
+                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                            (log.status || 'SUCCESS') === 'SUCCESS'
+                              ? 'bg-[#E1F0E2] text-[#378748] border border-[#C5E4C7]'
+                              : 'bg-[#FDF0EE] text-[#D9534F] border border-[#F8CBC8]'
+                          }`}>
+                            {log.status || 'SUCCESS'}
+                          </span>
                         )}
                       </td>
                     </tr>

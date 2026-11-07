@@ -2,6 +2,7 @@ import { Campaign } from '../models/Campaign.js';
 import { CampaignAsset } from '../models/CampaignAsset.js';
 import { ProofCard } from '../models/ProofCard.js';
 import { IntentLockCorrection } from '../models/IntentLockCorrection.js';
+import { ComplianceScan } from '../models/ComplianceScan.js';
 import { Notification } from '../models/Notification.js';
 import { User } from '../models/User.js';
 import { isDbConnected } from '../config/db.js';
@@ -87,12 +88,88 @@ export const getCampaignById = async (req, res) => {
       });
     }
 
-    const campaign = await Campaign.findById(id)
-      .populate('creator', 'name email role')
-      .populate('assignedReviewer', 'name email role')
-      .populate('managerApprover', 'name email role');
+    let campaign = null;
+
+    if (id && /^[0-9a-fA-F]{24}$/.test(id)) {
+      campaign = await Campaign.findById(id)
+        .populate('creator', 'name email role')
+        .populate('assignedReviewer', 'name email role')
+        .populate('managerApprover', 'name email role');
+    }
 
     if (!campaign) {
+      campaign = await Campaign.findOne({ $or: [{ scanId: id }, { name: id }] })
+        .populate('creator', 'name email role')
+        .populate('assignedReviewer', 'name email role')
+        .populate('managerApprover', 'name email role');
+    }
+
+    // Fallback: If not found in Campaign model, resolve from ComplianceScan model
+    if (!campaign) {
+      const scan = await ComplianceScan.findOne(
+        id && /^[0-9a-fA-F]{24}$/.test(id) ? { $or: [{ scanId: id }, { _id: id }] } : { scanId: id }
+      ).populate('submittedBy', 'name email role');
+
+      if (scan) {
+        const creatorObj = scan.submittedBy || scan.creator || { name: 'Campaign Creator', role: 'Creator' };
+        const convertedCampaign = {
+          _id: scan._id,
+          scanId: scan.scanId,
+          name: scan.campaignName,
+          description: scan.campaignDescription || 'Website vs Poster AI Compliance Audit',
+          websiteUrl: scan.websiteUrl,
+          targetAudience: 'Enterprise Technology Buyers',
+          marketingChannel: 'Multi-Channel (Web & Poster)',
+          language: 'English & Marathi',
+          status: scan.status,
+          complianceScore: scan.complianceScore || scan.overallScore || 85,
+          criticalIssuesCount: scan.criticalCount || 0,
+          prePublishGatePassed: (scan.criticalCount || 0) === 0,
+          currentVersion: 1,
+          creator: creatorObj,
+          assignedReviewer: scan.assignedReviewer,
+          reviewerComments: scan.reviewerComments || [],
+          submissionTime: scan.submissionTime || scan.createdAt,
+          trustReceiptId: scan.trustReceiptId,
+          createdAt: scan.createdAt,
+          updatedAt: scan.updatedAt,
+        };
+
+        const assets = scan.posterUrl ? [{
+          _id: String(scan._id) + '_asset',
+          name: scan.posterFileName || 'Campaign Poster',
+          channel: 'Instagram',
+          assetType: 'image',
+          fileUrl: scan.posterUrl,
+          rawContent: scan.extractedPosterData?.rawText || '',
+        }] : [];
+
+        const proofCards = (scan.proofCards || []).map(pc => ({
+          _id: pc._id || pc.issueId,
+          findingId: pc.issueId,
+          title: pc.title,
+          category: pc.category || 'price_mismatch',
+          severity: pc.severity || 'Medium',
+          channel: 'Instagram',
+          originalContent: pc.extractedPosterText || pc.posterEvidence?.text || '',
+          approvedSourceContent: pc.verifiedWebsiteInfo || pc.websiteEvidence?.text || '',
+          detectedProblem: pc.explanation || '',
+          explanation: pc.explanation || '',
+          recommendedCorrection: pc.suggestedCorrection || '',
+          status: pc.verificationStatus || 'Open',
+          adminStatus: pc.adminStatus,
+          adminComment: pc.adminComment,
+        }));
+
+        return res.json({
+          success: true,
+          campaign: convertedCampaign,
+          assets,
+          proofCards,
+          intentLocks: [],
+        });
+      }
+
       return res.status(404).json({ success: false, message: 'Campaign not found' });
     }
 
@@ -456,7 +533,7 @@ export const adminApproveCampaign = async (req, res) => {
         recipientRole: 'Reviewer',
         title: 'New Campaign Assigned for Compliance Review',
         message: `Admin approved gate for "${campaign.name}". Assigned to you for compliance check.`,
-        type: 'campaign_assigned',
+        type: 'reviewer_assigned',
         campaignId: campaign._id.toString(),
         link: `/reviewer/dashboard`,
       });
@@ -921,6 +998,249 @@ export const resubmitCampaign = async (req, res) => {
     return res.json({
       success: true,
       message: `Campaign revised to v${campaign.currentVersion} and resubmitted for review!`,
+      campaign
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+/**
+ * Assign / Reassign Reviewer to Campaign
+ * Authorized: Manager, Admin
+ */
+export const assignReviewer = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { reviewerId, reviewerEmail, note } = req.body;
+
+    if (!['Manager', 'Admin'].includes(req.user.role)) {
+      return res.status(403).json({ success: false, message: 'Forbidden: Only a Manager or Admin can assign Reviewers.' });
+    }
+
+    let reviewer = null;
+    if (isDbConnected()) {
+      if (reviewerId) {
+        reviewer = await User.findById(reviewerId);
+      } else if (reviewerEmail) {
+        reviewer = await User.findOne({ email: reviewerEmail });
+      }
+      if (!reviewer) {
+        reviewer = await User.findOne({ role: 'Reviewer', isActive: true });
+      }
+    } else {
+      reviewer = (store.data.users || []).find(u => u.role === 'Reviewer') || {
+        _id: 'usr_rev',
+        name: 'Dhanashri Dilip Bhakare',
+        role: 'Reviewer',
+        email: 'reviewer@technova.io'
+      };
+    }
+
+    if (!reviewer) {
+      return res.status(404).json({ success: false, message: 'No eligible Reviewer found in system.' });
+    }
+
+    let campaign = null;
+    if (isDbConnected()) {
+      campaign = await Campaign.findById(id);
+      if (!campaign) {
+        campaign = await Campaign.findOne({ $or: [{ scanId: id }, { name: id }] });
+      }
+    } else {
+      campaign = (store.data.campaigns || []).find(c => String(c._id) === String(id) || c.scanId === id);
+    }
+
+    if (!campaign) {
+      if (isDbConnected()) {
+        const scan = await ComplianceScan.findOne(id && /^[0-9a-fA-F]{24}$/.test(id) ? { $or: [{ scanId: id }, { _id: id }] } : { scanId: id });
+        if (scan) {
+          scan.assignedReviewer = reviewer._id;
+          scan.status = 'PENDING_REVIEWER';
+          await scan.save();
+
+          await Notification.create({
+            userId: reviewer._id,
+            recipientRole: 'Reviewer',
+            title: 'New Campaign Assigned for Compliance Review',
+            message: `${req.user.role} ${req.user.name} assigned scan "${scan.campaignName}" to you.`,
+            type: 'campaign_submitted',
+            campaignId: scan.scanId,
+            link: `/dashboard/scans/${scan.scanId}`,
+          });
+
+          await logAuditEvent({
+            userId: req.user._id.toString(),
+            userName: req.user.name,
+            userEmail: req.user.email,
+            userRole: req.user.role,
+            category: 'WORKFLOW',
+            action: 'REVIEWER_ASSIGNED',
+            entityType: 'ComplianceScan',
+            entityId: scan.scanId,
+            details: `${req.user.role} ${req.user.name} assigned reviewer ${reviewer.name} to "${scan.campaignName}". Note: ${note || 'Standard compliance assignment'}`
+          });
+
+          return res.json({ success: true, message: `Reviewer ${reviewer.name} assigned successfully.`, scan });
+        }
+      }
+      return res.status(404).json({ success: false, message: 'Campaign record not found' });
+    }
+
+    campaign.assignedReviewer = reviewer._id;
+    campaign.status = 'Pending_Reviewer';
+    if (note) {
+      campaign.reviewerComments = campaign.reviewerComments || [];
+      campaign.reviewerComments.push({
+        author: req.user.name,
+        role: req.user.role,
+        comment: `Assignment Note: ${note}`,
+        timestamp: new Date()
+      });
+    }
+
+    if (isDbConnected()) {
+      await campaign.save();
+
+      const scan = await ComplianceScan.findOne({ campaignName: campaign.name });
+      if (scan) {
+        scan.assignedReviewer = reviewer._id;
+        scan.status = 'PENDING_REVIEWER';
+        await scan.save();
+      }
+
+      await Notification.create({
+        userId: reviewer._id,
+        recipientRole: 'Reviewer',
+        title: 'New Campaign Assigned for Compliance Review',
+        message: `${req.user.role} ${req.user.name} assigned campaign "${campaign.name}" to you for compliance check.`,
+        type: 'campaign_submitted',
+        campaignId: campaign._id.toString(),
+        link: `/dashboard/campaigns/${campaign._id}`,
+      });
+
+      await logAuditEvent({
+        userId: req.user._id.toString(),
+        userName: req.user.name,
+        userEmail: req.user.email,
+        userRole: req.user.role,
+        category: 'WORKFLOW',
+        action: 'REVIEWER_ASSIGNED',
+        entityType: 'Campaign',
+        entityId: campaign._id.toString(),
+        campaignId: campaign._id.toString(),
+        details: `${req.user.role} ${req.user.name} assigned reviewer ${reviewer.name} to campaign "${campaign.name}". Note: ${note || 'Standard review assignment'}`
+      });
+    }
+
+    return res.json({
+      success: true,
+      message: `Reviewer ${reviewer.name} assigned to campaign "${campaign.name}" successfully.`,
+      campaign,
+      assignedReviewer: { id: reviewer._id, name: reviewer.name, email: reviewer.email }
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+/**
+ * Manager forwards verified campaign to Admin Approval Gate
+ * Status -> Pending_Admin_Review / PENDING_ADMIN_APPROVAL
+ * Authorized: Manager, Admin
+ */
+export const forwardToAdmin = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { note, comments } = req.body;
+    const forwardNote = note || comments || 'Manager verified review recommendations and forwarded to Admin Approval Gate.';
+
+    if (!['Manager', 'Admin'].includes(req.user.role)) {
+      return res.status(403).json({ success: false, message: 'Forbidden: Only Managers or Admins can forward to Admin Gate.' });
+    }
+
+    let campaign = null;
+    if (isDbConnected()) {
+      campaign = await Campaign.findById(id);
+      if (!campaign) {
+        campaign = await Campaign.findOne({ $or: [{ scanId: id }, { name: id }] });
+      }
+    } else {
+      campaign = (store.data.campaigns || []).find(c => String(c._id) === String(id) || c.scanId === id);
+    }
+
+    if (!campaign) {
+      if (isDbConnected()) {
+        const scan = await ComplianceScan.findOne(id && /^[0-9a-fA-F]{24}$/.test(id) ? { $or: [{ scanId: id }, { _id: id }] } : { scanId: id });
+        if (scan) {
+          scan.status = 'PENDING_ADMIN_REVIEW';
+          await scan.save();
+
+          const admins = await User.find({ role: 'Admin', isActive: true });
+          for (const a of admins) {
+            await Notification.create({
+              userId: a._id,
+              recipientRole: 'Admin',
+              title: 'Campaign Ready at Admin Approval Gate',
+              message: `Manager ${req.user.name} forwarded scan "${scan.campaignName}" for Admin approval.`,
+              type: 'campaign_submitted',
+              campaignId: scan.scanId,
+              link: `/admin/dashboard`,
+            });
+          }
+
+          await logAuditEvent({
+            userId: req.user._id.toString(),
+            userName: req.user.name,
+            userEmail: req.user.email,
+            userRole: req.user.role,
+            category: 'WORKFLOW',
+            action: 'FORWARDED_TO_ADMIN',
+            entityType: 'ComplianceScan',
+            entityId: scan.scanId,
+            details: `Manager ${req.user.name} forwarded scan "${scan.campaignName}" to Admin Approval Gate. Note: ${forwardNote}`
+          });
+
+          return res.json({ success: true, message: 'Scan forwarded to Admin Approval Gate.', scan });
+        }
+      }
+      return res.status(404).json({ success: false, message: 'Campaign not found' });
+    }
+
+    campaign.status = 'Pending_Admin_Review';
+    if (isDbConnected()) {
+      await campaign.save();
+
+      const admins = await User.find({ role: 'Admin', isActive: true });
+      for (const a of admins) {
+        await Notification.create({
+          userId: a._id,
+          recipientRole: 'Admin',
+          title: 'Campaign at Admin Approval Gate',
+          message: `Manager ${req.user.name} forwarded "${campaign.name}" for Admin sign-off.`,
+          type: 'campaign_submitted',
+          campaignId: campaign._id.toString(),
+          link: `/admin/dashboard`,
+        });
+      }
+
+      await logAuditEvent({
+        userId: req.user._id.toString(),
+        userName: req.user.name,
+        userEmail: req.user.email,
+        userRole: req.user.role,
+        category: 'WORKFLOW',
+        action: 'FORWARDED_TO_ADMIN',
+        entityType: 'Campaign',
+        entityId: campaign._id.toString(),
+        campaignId: campaign._id.toString(),
+        details: `Manager ${req.user.name} forwarded campaign "${campaign.name}" to Admin Approval Gate. Note: ${forwardNote}`
+      });
+    }
+
+    return res.json({
+      success: true,
+      message: 'Campaign forwarded to Admin Approval Gate successfully.',
       campaign
     });
   } catch (error) {

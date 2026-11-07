@@ -17,7 +17,8 @@ import {
   History,
   Download,
   Check,
-  X
+  X,
+  FileCheck2,
 } from 'lucide-react';
 import Header from '../components/Header';
 import ProofCardItem from '../components/ProofCardItem';

@@ -23,6 +23,7 @@ import campaignRoutes from './src/routes/campaignRoutes.js';
 import intentLockRoutes from './src/routes/intentLockRoutes.js';
 import trustReceiptRoutes from './src/routes/trustReceiptRoutes.js';
 import auditLogRoutes from './src/routes/auditLogRoutes.js';
+import activityLogRoutes from './src/routes/activityLogRoutes.js';
 
 const app = express();
 app.use(express.json());
@@ -34,6 +35,7 @@ app.use('/api/campaigns', campaignRoutes);
 app.use('/api/intent-lock', intentLockRoutes);
 app.use('/api/trust-receipts', trustReceiptRoutes);
 app.use('/api/audit-logs', auditLogRoutes);
+app.use('/api/activity-logs', activityLogRoutes);
 
 const PORT = 5099;
 const BASE_URL = `http://localhost:${PORT}`;
@@ -394,6 +396,54 @@ async function runE2ETests() {
       (verifyChainRes.body?.verified === true || verifyChainRes.body?.valid === true) &&
       verifyChainRes.body?.tamperDetected === false,
       `Test 24: SHA-256 Immutable Audit Ledger cryptographic chain verified (verified: true, tamperDetected: false)`
+    );
+
+    // ----------------------------------------------------
+    // TEST 25-28: MANAGER ASSIGNMENT, FORWARD-TO-ADMIN & ACTIVITY LOGS
+    // ----------------------------------------------------
+    console.log('\n--- PHASE 7: MANAGER ASSIGNMENT, FORWARD-TO-ADMIN & ACTIVITY LOGS ---');
+
+    // Test 25: Manager assigns reviewer
+    const assignRes = await api(
+      'POST',
+      `/api/campaigns/${targetCampaign._id}/assign-reviewer`,
+      {
+        reviewerEmail: 'reviewer@technova.io',
+        note: 'Special compliance priority review'
+      },
+      tokens.manager
+    );
+    assert(assignRes.status === 200, `Test 25: Manager assigns/reassigns Reviewer (HTTP 200)`);
+
+    // Test 26: Manager forwards campaign to Admin Approval Gate
+    const forwardAdminRes = await api(
+      'POST',
+      `/api/campaigns/${targetCampaign._id}/forward-to-admin`,
+      {
+        note: 'Reviewer findings verified. Ready for Admin sign-off.'
+      },
+      tokens.manager
+    );
+    assert(forwardAdminRes.status === 200, `Test 26: Manager forwards campaign to Admin Approval Gate (HTTP 200)`);
+
+    // Test 27: Admin approves gate
+    const adminGateRes = await api(
+      'POST',
+      `/api/campaigns/${targetCampaign._id}/admin-approve`,
+      {},
+      tokens.admin
+    );
+    assert(adminGateRes.status === 200, `Test 27: Admin approves campaign at Approval Gate (HTTP 200)`);
+
+    // Test 28: Human-readable Activity Logs endpoint for Creator & Admin
+    const creatorActRes = await api('GET', '/api/activity-logs', null, tokens.creator);
+    const adminActRes = await api('GET', '/api/activity-logs', null, tokens.admin);
+    assert(
+      creatorActRes.status === 200 &&
+      adminActRes.status === 200 &&
+      Array.isArray(adminActRes.body?.activities) &&
+      adminActRes.body.activities.length > 0,
+      `Test 28: Centralized Activity Logs API returns live user lifecycle records from MongoDB Atlas`
     );
 
   } catch (err) {

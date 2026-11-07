@@ -22,6 +22,7 @@ const notificationSchema = new mongoose.Schema({
     type: String,
     enum: [
       'campaign_submitted',
+      'campaign_assigned',
       'reviewer_assigned',
       'ai_review_done',
       'changes_requested',

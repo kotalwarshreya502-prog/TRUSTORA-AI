@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import { AuditLog } from '../models/AuditLog.js';
+import { logActivity } from './activityLogger.js';
 
 export const logAuditEvent = async ({
   userId = 'SYSTEM',
@@ -52,6 +53,23 @@ export const logAuditEvent = async ({
       tamperHash,
       ipAddress,
     });
+
+    // Also mirror to human-readable ActivityLog asynchronously
+    logActivity({
+      userId,
+      userName,
+      userEmail,
+      role: userRole,
+      action,
+      category: ['AUTH', 'CAMPAIGN', 'SCAN', 'REVIEW', 'APPROVAL', 'USER', 'GUIDELINE', 'SYSTEM'].includes(category.toUpperCase())
+        ? category.toUpperCase()
+        : 'General',
+      description: details || `${userRole} ${userName} performed ${action} on ${entityType}`,
+      campaignId,
+      scanId: entityType === 'ComplianceScan' ? entityId : '',
+      metadata: { entityType, entityId, previousValue, newValue },
+      status: 'SUCCESS',
+    }).catch(e => console.warn('[ActivityLogger Mirror Warn]:', e.message));
 
     return entry;
   } catch (error) {

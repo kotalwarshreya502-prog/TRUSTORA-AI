@@ -10,6 +10,8 @@ import {
   submitScanForReview,
   forwardScanToManager,
   requestChangesOnScan,
+  forwardScanToAdmin,
+  assignReviewerToScan,
 } from '../controllers/scanController.js';
 import { protect, authorize } from '../middleware/auth.js';
 import { upload } from '../middleware/upload.js';
@@ -39,5 +41,7 @@ router.post('/:id/decision', optionalProtect, makeAdminDecision);
 router.post('/:id/submit-for-review', optionalProtect, submitScanForReview);
 router.post('/:id/forward-to-manager', optionalProtect, forwardScanToManager);
 router.post('/:id/request-changes', optionalProtect, requestChangesOnScan);
+router.post('/:id/forward-to-admin', optionalProtect, forwardScanToAdmin);
+router.post('/:id/assign-reviewer', optionalProtect, assignReviewerToScan);
 
 export default router;
