@@ -7,6 +7,9 @@ import {
   getScanStatus,
   updateProofCardAction,
   makeAdminDecision,
+  submitScanForReview,
+  forwardScanToManager,
+  requestChangesOnScan,
 } from '../controllers/scanController.js';
 import { protect, authorize } from '../middleware/auth.js';
 import { upload } from '../middleware/upload.js';
@@ -31,5 +34,10 @@ router.get('/:id', optionalProtect, getScanById);
 // Admin Proof Card actions & decisions
 router.post('/:id/proof-cards/:cardId/action', optionalProtect, updateProofCardAction);
 router.post('/:id/decision', optionalProtect, makeAdminDecision);
+
+// Workflow review pipeline: Creator submission, Reviewer recommendation, Changes requested
+router.post('/:id/submit-for-review', optionalProtect, submitScanForReview);
+router.post('/:id/forward-to-manager', optionalProtect, forwardScanToManager);
+router.post('/:id/request-changes', optionalProtect, requestChangesOnScan);
 
 export default router;

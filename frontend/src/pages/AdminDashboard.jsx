@@ -45,10 +45,13 @@ export default function AdminDashboard() {
     }
   };
 
-  const handleApproveGate = async (campaignId) => {
+  const handleApproveGate = async (camp) => {
     try {
       setActionLoading(true);
-      const res = await api.post(`/campaigns/${campaignId}/admin-approve`);
+      const url = camp.isScan
+        ? `/scans/${camp.scanId || camp._id}/forward-to-manager`
+        : `/campaigns/${camp._id}/admin-approve`;
+      const res = await api.post(url);
       if (res.data?.success) {
         fetchAdminData();
       }
@@ -200,7 +203,7 @@ export default function AdminDashboard() {
                       </td>
                       <td className="py-3 px-4 text-right">
                         <button
-                          onClick={() => handleApproveGate(camp._id)}
+                          onClick={() => handleApproveGate(camp)}
                           disabled={actionLoading}
                           className="px-3 py-1.5 rounded-lg bg-[#7764B8] hover:bg-[#6653A5] text-white text-[11px] font-semibold transition-all shadow-xs"
                         >

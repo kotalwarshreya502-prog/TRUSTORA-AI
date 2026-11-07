@@ -1,4 +1,9 @@
 import { ComplianceScan } from '../models/ComplianceScan.js';
+import { Campaign } from '../models/Campaign.js';
+import { CampaignAsset } from '../models/CampaignAsset.js';
+import { ProofCard } from '../models/ProofCard.js';
+import { Notification } from '../models/Notification.js';
+import { User } from '../models/User.js';
 import { isDbConnected } from '../config/db.js';
 import { store } from '../services/dataStore.js';
 import { scrapeWebsiteBrandData } from '../services/websiteScraper.js';
@@ -10,6 +15,13 @@ import { logAuditEvent } from '../services/auditLogger.js';
 if (!store.data.scans) {
   store.data.scans = [];
 }
+
+const scanQueryFilter = (id) => {
+  if (id && /^[0-9a-fA-F]{24}$/.test(id)) {
+    return { $or: [{ scanId: id }, { _id: id }] };
+  }
+  return { scanId: id };
+};
 
 /**
  * ASYNC background processor: runs after the HTTP response is already sent.
@@ -280,7 +292,7 @@ export const submitComplianceScan = async (req, res) => {
         timestamp: new Date(),
         note: `Scan submitted for ${companyName} (${websiteUrl}). Background analysis initiated.`,
       }],
-      ...(submitterId && { submittedBy: submitterId }),
+      ...(submitterId && { submittedBy: submitterId, creator: submitterId }),
       createdAt: new Date(),
       updatedAt: new Date(),
     };
@@ -442,9 +454,7 @@ export const getScanById = async (req, res) => {
       return res.json({ success: true, scan });
     }
 
-    const scan = await ComplianceScan.findOne({
-      $or: [{ scanId: id }, { _id: id.match(/^[0-9a-fA-F]{24}$/) ? id : null }]
-    })
+    const scan = await ComplianceScan.findOne(scanQueryFilter(id))
       .populate('submittedBy', 'name email role')
       .populate('reviewedBy', 'name email role');
 
@@ -522,10 +532,12 @@ export const updateProofCardAction = async (req, res) => {
       const card = scan.proofCards.find(c => c.issueId === cardId || c._id === cardId);
       if (!card) return res.status(404).json({ success: false, message: 'Proof Card not found' });
 
-      if (action === 'Approve_Finding') {
+      if (action === 'Approve_Finding' || action === 'Mark_Valid' || action === 'Valid') {
         card.verificationStatus = 'Verified_Mismatch';
-      } else if (action === 'Reject_Finding') {
+      } else if (action === 'Reject_Finding' || action === 'Mark_Invalid' || action === 'Invalid') {
         card.verificationStatus = 'Rejected_Finding';
+      } else if (action === 'Clarification_Needed' || action === 'Needs_Clarification') {
+        card.verificationStatus = 'Uncertain';
       } else if (action === 'Approve_Correction') {
         card.verificationStatus = 'Approved_Correction';
       } else if (action === 'Edit_Correction' && editedCorrection) {
@@ -537,8 +549,8 @@ export const updateProofCardAction = async (req, res) => {
 
       scan.auditTrail.push({
         action: `PROOF_CARD_${action.toUpperCase()}`,
-        performedBy: req.user ? req.user.name : 'Admin Reviewer',
-        role: req.user ? req.user.role : 'Admin',
+        performedBy: req.user ? req.user.name : 'Reviewer',
+        role: req.user ? req.user.role : 'Reviewer',
         timestamp: new Date(),
         note: `Action ${action} executed on Proof Card ${card.issueId}. ${comment ? 'Comment: ' + comment : ''}`,
       });
@@ -547,19 +559,19 @@ export const updateProofCardAction = async (req, res) => {
       return res.json({ success: true, message: `Proof Card ${card.issueId} updated successfully.`, card, scan });
     }
 
-    scan = await ComplianceScan.findOne({
-      $or: [{ scanId: id }, { _id: id.match(/^[0-9a-fA-F]{24}$/) ? id : null }]
-    });
+    scan = await ComplianceScan.findOne(scanQueryFilter(id));
 
     if (!scan) return res.status(404).json({ success: false, message: 'Scan not found' });
 
     const card = scan.proofCards.find(c => c.issueId === cardId || (c._id && c._id.toString() === cardId));
     if (!card) return res.status(404).json({ success: false, message: 'Proof Card not found' });
 
-    if (action === 'Approve_Finding') {
+    if (action === 'Approve_Finding' || action === 'Mark_Valid' || action === 'Valid') {
       card.verificationStatus = 'Verified_Mismatch';
-    } else if (action === 'Reject_Finding') {
+    } else if (action === 'Reject_Finding' || action === 'Mark_Invalid' || action === 'Invalid') {
       card.verificationStatus = 'Rejected_Finding';
+    } else if (action === 'Clarification_Needed' || action === 'Needs_Clarification') {
+      card.verificationStatus = 'Uncertain';
     } else if (action === 'Approve_Correction') {
       card.verificationStatus = 'Approved_Correction';
     } else if (action === 'Edit_Correction' && editedCorrection) {
@@ -571,13 +583,30 @@ export const updateProofCardAction = async (req, res) => {
 
     scan.auditTrail.push({
       action: `PROOF_CARD_${action.toUpperCase()}`,
-      performedBy: req.user ? req.user.name : 'Admin',
-      role: req.user ? req.user.role : 'Admin',
+      performedBy: req.user ? req.user.name : 'Reviewer',
+      role: req.user ? req.user.role : 'Reviewer',
       timestamp: new Date(),
       note: `Action ${action} executed on Proof Card ${card.issueId}. ${comment ? 'Comment: ' + comment : ''}`,
     });
 
     await scan.save();
+
+    // Also update matching ProofCard document in MongoDB collection if it exists
+    try {
+      await ProofCard.updateMany(
+        { findingId: card.issueId },
+        {
+          $set: {
+            status: card.verificationStatus === 'Rejected_Finding' ? 'Dismissed' : (card.verificationStatus === 'Approved_Correction' ? 'Resolved' : 'In_Review'),
+            humanResolutionNote: comment || card.adminComment || '',
+            resolvedBy: req.user ? req.user.name : 'Reviewer',
+            resolvedAt: new Date(),
+          }
+        }
+      );
+    } catch (e) {
+      // non-fatal
+    }
 
     return res.json({ success: true, message: `Proof Card ${card.issueId} updated successfully.`, card, scan });
   } catch (error) {
@@ -638,9 +667,7 @@ export const makeAdminDecision = async (req, res) => {
       return res.json({ success: true, message: `Campaign status updated to ${scan.status}.`, scan });
     }
 
-    scan = await ComplianceScan.findOne({
-      $or: [{ scanId: id }, { _id: id.match(/^[0-9a-fA-F]{24}$/) ? id : null }]
-    });
+    scan = await ComplianceScan.findOne(scanQueryFilter(id));
 
     if (!scan) return res.status(404).json({ success: false, message: 'Scan not found' });
 
@@ -685,6 +712,407 @@ export const makeAdminDecision = async (req, res) => {
     }).catch(e => console.error('[AuditLog]', e.message));
 
     return res.json({ success: true, message: `Campaign status updated to ${scan.status}.`, scan });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+/**
+ * Submit Scan for Review (Creator Action)
+ * Transitions scan to SUBMITTED_FOR_REVIEW / Pending_Reviewer, auto-assigns reviewer, creates Campaign & ProofCard records in MongoDB
+ */
+export const submitScanForReview = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { notes, comments, reviewerId } = req.body;
+    const reviewNote = notes || comments || 'Scan submitted for human reviewer brand verification';
+
+    let scan = null;
+    if (isDbConnected()) {
+      scan = await ComplianceScan.findOne(scanQueryFilter(id));
+    } else {
+      scan = (store.data.scans || []).find(s => s.scanId === id || s._id === id);
+    }
+
+    if (!scan) {
+      return res.status(404).json({ success: false, message: 'Scan not found' });
+    }
+
+    const creatorUser = req.user || {
+      _id: scan.submittedBy || scan.creator,
+      name: 'Lead Creator',
+      role: 'Creator',
+      email: 'creator@technova.io'
+    };
+
+    // Find default reviewer
+    let reviewer = null;
+    if (isDbConnected()) {
+      if (reviewerId) {
+        reviewer = await User.findById(reviewerId);
+      }
+      if (!reviewer) {
+        reviewer = await User.findOne({ role: 'Reviewer', isActive: true }) || await User.findOne({ role: 'Admin' });
+      }
+    } else {
+      reviewer = (store.data.users || []).find(u => u.role === 'Reviewer') || {
+        _id: 'usr_rev_1',
+        name: 'Dhanashri Dilip Bhakare',
+        role: 'Reviewer',
+        email: 'reviewer@technova.io'
+      };
+    }
+
+    // Update scan status
+    scan.status = 'SUBMITTED_FOR_REVIEW';
+    scan.submissionTime = new Date();
+    if (reviewer) {
+      scan.assignedReviewer = reviewer._id;
+    }
+    if (!scan.reviewerComments) scan.reviewerComments = [];
+    scan.reviewerComments.push({
+      author: creatorUser.name,
+      role: creatorUser.role,
+      comment: reviewNote,
+      timestamp: new Date()
+    });
+
+    const auditEntry = {
+      action: 'SCAN_SUBMITTED_FOR_REVIEW',
+      performedBy: creatorUser.name,
+      role: creatorUser.role,
+      timestamp: new Date(),
+      note: `Creator ${creatorUser.name} submitted scan for review. Note: "${reviewNote}". Assigned to Reviewer: ${reviewer ? reviewer.name : 'Queue'}.`,
+    };
+    if (scan.auditTrail) {
+      scan.auditTrail.push(auditEntry);
+    }
+
+    // Also sync or create Campaign in MongoDB
+    let campaign = null;
+    if (isDbConnected()) {
+      campaign = await Campaign.findOne({
+        $or: [
+          { name: scan.campaignName },
+          { websiteUrl: scan.websiteUrl, creator: creatorUser._id }
+        ]
+      });
+
+      if (!campaign) {
+        campaign = await Campaign.create({
+          name: scan.campaignName,
+          description: scan.campaignDescription || 'Pre-publication brand compliance audit',
+          websiteUrl: scan.websiteUrl,
+          targetAudience: 'Enterprise Technology Buyers & Decision Makers',
+          marketingChannel: 'Multi-Channel (Instagram, Web, Facebook, Email, Marathi)',
+          language: 'English & Marathi',
+          status: 'Pending_Reviewer',
+          complianceScore: scan.complianceScore || 0,
+          criticalIssuesCount: scan.criticalCount || 0,
+          prePublishGatePassed: (scan.criticalCount || 0) === 0,
+          creator: creatorUser._id,
+          assignedReviewer: reviewer ? reviewer._id : undefined,
+          submissionTime: new Date(),
+          reviewerComments: [{
+            author: creatorUser.name,
+            role: creatorUser.role,
+            comment: reviewNote,
+            timestamp: new Date()
+          }],
+          versions: [{
+            versionNumber: 1,
+            createdAt: new Date(),
+            createdBy: creatorUser.name,
+            changeSummary: 'Initial scan submitted for review',
+            complianceScore: scan.complianceScore || 0,
+            assetsCount: 1,
+          }]
+        });
+
+        // Create CampaignAsset for the poster
+        if (scan.posterUrl) {
+          await CampaignAsset.create({
+            campaign: campaign._id,
+            version: 1,
+            name: scan.posterFileName || 'Advertising Poster',
+            channel: 'General',
+            assetType: 'image',
+            fileUrl: scan.posterUrl,
+            rawContent: scan.extractedPosterData?.rawText || '',
+            ocrExtractedText: scan.extractedPosterData?.rawText || '',
+            imageMeta: { dominantColor: scan.extractedPosterData?.dominantColor || '#7764B8' },
+            language: 'English',
+          });
+        }
+
+        // Sync proof cards from scan into ProofCard model
+        if (scan.proofCards && scan.proofCards.length > 0) {
+          for (const pc of scan.proofCards) {
+            await ProofCard.create({
+              findingId: pc.issueId,
+              campaign: campaign._id,
+              title: pc.title,
+              category: 'price_mismatch',
+              severity: pc.severity || 'Medium',
+              channel: 'Instagram',
+              originalContent: pc.extractedPosterText || pc.posterEvidence?.text || pc.title,
+              approvedSourceContent: pc.verifiedWebsiteInfo || pc.websiteEvidence?.text || '',
+              detectedProblem: pc.explanation || pc.title,
+              explanation: pc.explanation || '',
+              recommendedCorrection: pc.suggestedCorrection || '',
+              status: 'Open',
+              assignedReviewer: reviewer ? reviewer.name : 'Dhanashri Dilip Bhakare',
+            });
+          }
+        }
+      } else {
+        campaign.status = 'Pending_Reviewer';
+        campaign.complianceScore = scan.complianceScore || campaign.complianceScore;
+        campaign.criticalIssuesCount = scan.criticalCount || campaign.criticalIssuesCount;
+        campaign.submissionTime = new Date();
+        if (reviewer) campaign.assignedReviewer = reviewer._id;
+        campaign.reviewerComments.push({
+          author: creatorUser.name,
+          role: creatorUser.role,
+          comment: reviewNote,
+          timestamp: new Date()
+        });
+        await campaign.save();
+      }
+
+      await scan.save();
+
+      // Notifications for Reviewer and Manager
+      if (reviewer) {
+        await Notification.create({
+          userId: reviewer._id,
+          recipientRole: 'Reviewer',
+          title: 'New Campaign Submitted for Review',
+          message: `Creator ${creatorUser.name} submitted "${scan.campaignName}" for compliance review.`,
+          type: 'campaign_submitted',
+          campaignId: campaign ? campaign._id.toString() : scan.scanId,
+          link: `/dashboard/scans/${scan.scanId}`,
+        });
+      }
+
+      const managers = await User.find({ role: 'Manager', isActive: true });
+      for (const m of managers) {
+        await Notification.create({
+          userId: m._id,
+          recipientRole: 'Manager',
+          title: 'New Campaign in Governance Pipeline',
+          message: `Creator ${creatorUser.name} submitted "${scan.campaignName}". Assigned to ${reviewer ? reviewer.name : 'Reviewer Queue'}.`,
+          type: 'campaign_submitted',
+          campaignId: campaign ? campaign._id.toString() : scan.scanId,
+          link: `/dashboard/scans/${scan.scanId}`,
+        });
+      }
+
+      await logAuditEvent({
+        userId: creatorUser._id ? creatorUser._id.toString() : 'creator',
+        userName: creatorUser.name,
+        userEmail: creatorUser.email || '',
+        userRole: creatorUser.role,
+        category: 'Workflow',
+        action: 'CAMPAIGN_SUBMITTED_FOR_REVIEW',
+        entityType: 'ComplianceScan',
+        entityId: scan.scanId,
+        campaignId: campaign ? campaign._id.toString() : scan.scanId,
+        previousValue: { status: 'PENDING_ADMIN_REVIEW' },
+        newValue: { status: 'SUBMITTED_FOR_REVIEW', assignedReviewer: reviewer ? reviewer.name : 'Reviewer Queue' },
+        details: `Creator ${creatorUser.name} submitted scan "${scan.campaignName}" for compliance review. Note: "${reviewNote}".`,
+      });
+    } else {
+      store.save();
+    }
+
+    return res.json({
+      success: true,
+      message: 'Campaign scan submitted for compliance review successfully!',
+      scan,
+      campaign
+    });
+  } catch (error) {
+    console.error('Submit scan for review error:', error);
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+/**
+ * Reviewer Forwards Scan to Manager with recommendation
+ */
+export const forwardScanToManager = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { comments } = req.body;
+    const reviewerUser = req.user || { name: 'Lead Brand Reviewer', role: 'Reviewer', _id: 'usr_rev' };
+
+    let scan = null;
+    if (isDbConnected()) {
+      scan = await ComplianceScan.findOne(scanQueryFilter(id));
+    } else {
+      scan = (store.data.scans || []).find(s => s.scanId === id || s._id === id);
+    }
+
+    if (!scan) return res.status(404).json({ success: false, message: 'Scan not found' });
+
+    scan.status = 'PENDING_MANAGER_APPROVAL';
+    scan.reviewRecommendation = {
+      recommendedBy: reviewerUser._id,
+      recommendedAt: new Date(),
+      comment: comments || 'Compliance checks verified. Recommended for Manager sign-off.',
+    };
+
+    scan.auditTrail.push({
+      action: 'SCAN_FORWARDED_TO_MANAGER',
+      performedBy: reviewerUser.name,
+      role: reviewerUser.role,
+      timestamp: new Date(),
+      note: `Reviewer ${reviewerUser.name} recommended campaign for final sign-off. Note: "${comments || 'All checks verified'}"`,
+    });
+
+    if (isDbConnected()) {
+      await scan.save();
+
+      // Also update linked Campaign if exists
+      const campaign = await Campaign.findOne({ name: scan.campaignName });
+      if (campaign) {
+        campaign.status = 'Pending_Manager_Approval';
+        campaign.reviewRecommendation = {
+          recommendedBy: reviewerUser._id,
+          recommendedAt: new Date(),
+          comment: comments || 'Compliance checks verified. Recommended for Manager sign-off.',
+        };
+        await campaign.save();
+      }
+
+      // Notify Managers
+      const managers = await User.find({ role: { $in: ['Manager', 'Admin'] }, isActive: true });
+      for (const m of managers) {
+        await Notification.create({
+          userId: m._id,
+          recipientRole: 'Manager',
+          title: 'Campaign Ready for Manager Final Sign-Off',
+          message: `Reviewer ${reviewerUser.name} recommended "${scan.campaignName}" for approval.`,
+          type: 'campaign_recommended',
+          campaignId: campaign ? campaign._id.toString() : scan.scanId,
+          link: `/dashboard/scans/${scan.scanId}`,
+        });
+      }
+
+      await logAuditEvent({
+        userId: reviewerUser._id.toString(),
+        userName: reviewerUser.name,
+        userEmail: reviewerUser.email || '',
+        userRole: reviewerUser.role,
+        category: 'Workflow',
+        action: 'FORWARDED_TO_MANAGER',
+        entityType: 'ComplianceScan',
+        entityId: scan.scanId,
+        campaignId: campaign ? campaign._id.toString() : scan.scanId,
+        details: `Reviewer ${reviewerUser.name} recommended campaign "${scan.campaignName}" and forwarded to Manager for final decision.`,
+      });
+    } else {
+      store.save();
+    }
+
+    return res.json({
+      success: true,
+      message: 'Campaign verified and forwarded to Manager for final sign-off!',
+      scan,
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+/**
+ * Reviewer or Manager Requests Changes on Scan
+ */
+export const requestChangesOnScan = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { comments } = req.body;
+    const actor = req.user || { name: 'Reviewer', role: 'Reviewer', _id: 'usr_rev' };
+
+    let scan = null;
+    if (isDbConnected()) {
+      scan = await ComplianceScan.findOne(scanQueryFilter(id));
+    } else {
+      scan = (store.data.scans || []).find(s => s.scanId === id || s._id === id);
+    }
+
+    if (!scan) return res.status(404).json({ success: false, message: 'Scan not found' });
+
+    scan.status = 'CORRECTION_REQUIRED';
+    if (!scan.reviewerComments) scan.reviewerComments = [];
+    scan.reviewerComments.push({
+      author: actor.name,
+      role: actor.role,
+      comment: comments || 'Please resolve flagged proof cards and adjust claims.',
+      timestamp: new Date()
+    });
+
+    scan.auditTrail.push({
+      action: 'CHANGES_REQUESTED',
+      performedBy: actor.name,
+      role: actor.role,
+      timestamp: new Date(),
+      note: `${actor.role} ${actor.name} requested changes: "${comments || 'Please address flagged Proof Cards.'}"`,
+    });
+
+    if (isDbConnected()) {
+      await scan.save();
+
+      // Also update linked Campaign if exists
+      const campaign = await Campaign.findOne({ name: scan.campaignName });
+      if (campaign) {
+        campaign.status = 'Changes_Requested';
+        campaign.prePublishGatePassed = false;
+        campaign.reviewerComments.push({
+          author: actor.name,
+          role: actor.role,
+          comment: comments || 'Please address flagged Proof Cards.',
+          timestamp: new Date()
+        });
+        await campaign.save();
+      }
+
+      // Notify Creator
+      const creatorId = scan.submittedBy || scan.creator || (campaign && campaign.creator);
+      if (creatorId) {
+        await Notification.create({
+          userId: creatorId,
+          recipientRole: 'Creator',
+          title: 'Changes Requested on Your Campaign',
+          message: `${actor.role} ${actor.name} requested changes on "${scan.campaignName}": "${comments || 'Revisions required'}"`,
+          type: 'changes_requested',
+          campaignId: campaign ? campaign._id.toString() : scan.scanId,
+          link: `/dashboard/scans/${scan.scanId}`,
+        });
+      }
+
+      await logAuditEvent({
+        userId: actor._id.toString(),
+        userName: actor.name,
+        userEmail: actor.email || '',
+        userRole: actor.role,
+        category: 'Workflow',
+        action: 'CHANGES_REQUESTED',
+        entityType: 'ComplianceScan',
+        entityId: scan.scanId,
+        campaignId: campaign ? campaign._id.toString() : scan.scanId,
+        details: `${actor.role} ${actor.name} requested changes on campaign "${scan.campaignName}".`,
+      });
+    } else {
+      store.save();
+    }
+
+    return res.json({
+      success: true,
+      message: 'Changes requested from Creator successfully.',
+      scan,
+    });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
   }

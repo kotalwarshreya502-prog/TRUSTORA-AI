@@ -7,7 +7,7 @@ export const connectDB = async () => {
   
   try {
     const conn = await mongoose.connect(uri, {
-      serverSelectionTimeoutMS: 2500,
+      serverSelectionTimeoutMS: 15000,
     });
     connected = true;
     console.log(`[TRUSTORA Database] MongoDB Connected: ${conn.connection.host}`);
@@ -21,4 +21,4 @@ export const connectDB = async () => {
   }
 };
 
-export const isDbConnected = () => connected && mongoose.connection.readyState === 1;
+export const isDbConnected = () => mongoose.connection && mongoose.connection.readyState === 1;

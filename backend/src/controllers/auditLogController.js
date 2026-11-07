@@ -17,7 +17,10 @@ export const getAuditLogs = async (req, res) => {
       if (userRole) query.userRole = userRole;
     } else if (req.user.role === 'Creator') {
       // Creators view their own logs
-      query.userId = req.user._id.toString();
+      query.$or = [
+        { userId: req.user._id.toString() },
+        { userEmail: req.user.email }
+      ];
     }
     // Managers and Reviewers see all organization governance events by default without restricting to just their userId
 

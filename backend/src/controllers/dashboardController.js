@@ -55,6 +55,7 @@ export const getAdminDashboardData = async (req, res) => {
       activeUsers,
       roleCounts,
       pendingAdminApprovals,
+      pendingAdminScans,
       allCampaigns,
       totalReceipts,
       recentAuditLogs,
@@ -67,14 +68,34 @@ export const getAdminDashboardData = async (req, res) => {
         { $group: { _id: '$role', count: { $sum: 1 } } }
       ]),
       Campaign.find({
-        status: { $in: ['Pending_Admin_Review', 'Submitted', 'Pending_Reviewer'] }
+        status: { $in: ['Pending_Admin_Review', 'Submitted', 'Pending_Reviewer', 'SUBMITTED_FOR_REVIEW'] }
       }).populate('creator', 'name email').sort({ createdAt: -1 }),
+      ComplianceScan.find({
+        status: { $in: ['PENDING_ADMIN_REVIEW', 'SUBMITTED_FOR_REVIEW', 'Pending_Reviewer'] }
+      }).populate('submittedBy', 'name email').sort({ createdAt: -1 }),
       Campaign.find().sort({ updatedAt: -1 }).limit(10).populate('creator', 'name email'),
       TrustReceipt.countDocuments(),
       AuditLog.find().sort({ createdAt: -1 }).limit(10),
       TrustReceipt.find().sort({ issueTimestamp: -1 }).limit(5),
       User.find().select('-password').sort({ createdAt: -1 }).limit(20)
     ]);
+
+    // Merge scans into pendingAdminApprovals if not duplicate
+    const combinedPendingApprovals = [...pendingAdminApprovals];
+    const seenGateNames = new Set(pendingAdminApprovals.map(c => c.name));
+    for (const s of pendingAdminScans) {
+      if (!seenGateNames.has(s.campaignName)) {
+        combinedPendingApprovals.push({
+          _id: s._id,
+          scanId: s.scanId,
+          name: s.campaignName,
+          creator: s.submittedBy || { name: s.auditTrail?.[0]?.performedBy || 'Creator' },
+          status: s.status,
+          submissionTime: s.submissionTime || s.createdAt,
+          isScan: true,
+        });
+      }
+    }
 
     const roleMap = { Admin: 0, Manager: 0, Creator: 0, Reviewer: 0 };
     roleCounts.forEach(r => { if (roleMap[r._id] !== undefined) roleMap[r._id] = r.count; });
@@ -93,7 +114,7 @@ export const getAdminDashboardData = async (req, res) => {
         totalUsers,
         activeUsers,
         roleDistribution: roleMap,
-        pendingAdminApprovalsCount: pendingAdminApprovals.length,
+        pendingAdminApprovalsCount: combinedPendingApprovals.length,
         totalCampaigns: await Campaign.countDocuments(),
         totalTrustReceipts: totalReceipts,
         campaignStatusBreakdown: campaignStatusMap,
@@ -102,7 +123,7 @@ export const getAdminDashboardData = async (req, res) => {
         database: 'Connected (MongoDB Atlas)',
       },
       usersList: allUsers,
-      pendingAdminApprovals,
+      pendingAdminApprovals: combinedPendingApprovals,
       recentCampaigns: allCampaigns,
       securityLogs: recentAuditLogs,
       recentReceipts,
@@ -128,21 +149,23 @@ export const getManagerDashboardData = async (req, res) => {
         success: true,
         role: 'Manager',
         metrics: {
-          pendingManagerApprovals: campaigns.filter(c => c.status === 'Pending_Manager_Approval' || c.status === 'Recommended').length,
-          totalApprovedCampaigns: campaigns.filter(c => c.status === 'Approved').length,
+          pendingManagerApprovals: campaigns.filter(c => ['Pending_Manager_Approval', 'Recommended', 'PENDING_MANAGER_APPROVAL'].includes(c.status)).length,
+          totalApprovedCampaigns: campaigns.filter(c => ['Approved', 'APPROVED_FOR_PUBLICATION'].includes(c.status)).length,
           knowledgeBaseCount: kb.length,
           totalTrustReceipts: receipts.length,
           intentLocksPending: intentLocks.filter(i => i.status === 'Pending').length,
           guidelineHealthScore: 94,
         },
-        approvalQueue: campaigns.filter(c => c.status === 'Pending_Manager_Approval' || c.status === 'Recommended'),
+        approvalQueue: campaigns.filter(c => ['Pending_Manager_Approval', 'Recommended', 'PENDING_MANAGER_APPROVAL'].includes(c.status)),
         knowledgeBaseItems: kb.slice(0, 10),
         recentReceipts: receipts.slice(0, 6),
       });
     }
 
     const [
-      pendingManagerApprovals,
+      pendingCampaignApprovals,
+      pendingScanApprovals,
+      activeCampaignsUnderReview,
       approvedCampaigns,
       totalKbItems,
       kbCategories,
@@ -150,9 +173,15 @@ export const getManagerDashboardData = async (req, res) => {
       recentIntentLocks
     ] = await Promise.all([
       Campaign.find({
-        status: { $in: ['Pending_Manager_Approval', 'Recommended', 'Reviewer_Reviewed'] }
+        status: { $in: ['Pending_Manager_Approval', 'Recommended', 'Reviewer_Reviewed', 'PENDING_MANAGER_APPROVAL'] }
       }).populate('creator', 'name email').populate('assignedReviewer', 'name email').sort({ updatedAt: -1 }),
-      Campaign.find({ status: 'Approved' }).sort({ updatedAt: -1 }).limit(10),
+      ComplianceScan.find({
+        status: { $in: ['Pending_Manager_Approval', 'PENDING_MANAGER_APPROVAL'] }
+      }).populate('submittedBy', 'name email').sort({ updatedAt: -1 }),
+      Campaign.find({
+        status: { $in: ['Pending_Reviewer', 'Under_Review', 'SUBMITTED_FOR_REVIEW', 'Submitted_for_Review', 'Submitted', 'Pending_Admin_Review'] }
+      }).populate('creator', 'name email').sort({ updatedAt: -1 }).limit(10),
+      Campaign.find({ status: { $in: ['Approved', 'APPROVED_FOR_PUBLICATION'] } }).sort({ updatedAt: -1 }).limit(10),
       KnowledgeBase.countDocuments(),
       KnowledgeBase.aggregate([
         { $group: { _id: '$category', count: { $sum: 1 } } }
@@ -161,6 +190,30 @@ export const getManagerDashboardData = async (req, res) => {
       IntentLockCorrection.find().sort({ createdAt: -1 }).limit(8)
     ]);
 
+    // Merge scans waiting for Manager decision into approvalQueue if not duplicate
+    const approvalQueue = [...pendingCampaignApprovals];
+    const seenNames = new Set(pendingCampaignApprovals.map(c => c.name));
+    for (const s of pendingScanApprovals) {
+      if (!seenNames.has(s.campaignName)) {
+        approvalQueue.push({
+          _id: s._id,
+          scanId: s.scanId,
+          name: s.campaignName,
+          description: s.campaignDescription,
+          websiteUrl: s.websiteUrl,
+          posterUrl: s.posterUrl,
+          creator: s.submittedBy || { name: s.auditTrail?.[0]?.performedBy || 'Creator' },
+          complianceScore: s.complianceScore,
+          criticalIssuesCount: s.criticalCount || 0,
+          status: s.status,
+          reviewerComments: s.reviewerComments,
+          reviewRecommendation: s.reviewRecommendation,
+          createdAt: s.createdAt,
+          isScan: true,
+        });
+      }
+    }
+
     const categoryMap = {};
     kbCategories.forEach(c => { categoryMap[c._id] = c.count; });
 
@@ -168,14 +221,16 @@ export const getManagerDashboardData = async (req, res) => {
       success: true,
       role: 'Manager',
       metrics: {
-        pendingFinalApprovalsCount: pendingManagerApprovals.length,
-        approvedCampaignsCount: await Campaign.countDocuments({ status: 'Approved' }),
+        pendingFinalApprovalsCount: approvalQueue.length,
+        pendingReviewsCount: activeCampaignsUnderReview.length,
+        approvedCampaignsCount: await Campaign.countDocuments({ status: { $in: ['Approved', 'APPROVED_FOR_PUBLICATION'] } }),
         knowledgeBaseCount: totalKbItems,
         knowledgeBaseCategories: categoryMap,
         totalTrustReceipts: await TrustReceipt.countDocuments(),
         guidelineHealthScore: 94,
       },
-      approvalQueue: pendingManagerApprovals,
+      approvalQueue,
+      activePipeline: activeCampaignsUnderReview,
       approvedCampaigns,
       recentReceipts,
       recentIntentLocks,
@@ -196,64 +251,113 @@ export const getCreatorDashboardData = async (req, res) => {
     if (!isDbConnected()) {
       const campaigns = (store.data.campaigns || []).filter(c => !c.creator || String(c.creator) === String(userId));
       const receipts = store.data.trustReceipts || [];
+      const scans = (store.data.scans || []).filter(s => !s.submittedBy || String(s.submittedBy) === String(userId));
+      const auditLogs = (store.data.auditLogs || []).filter(l => String(l.userId) === String(userId));
 
       return res.json({
         success: true,
         role: 'Creator',
         metrics: {
-          myCampaignsCount: campaigns.length,
+          myCampaignsCount: campaigns.length + scans.length,
           pendingAdminRequests: campaigns.filter(c => c.status === 'Pending_Admin_Review' || c.status === 'Draft').length,
-          underReviewCount: campaigns.filter(c => c.status === 'Pending_Reviewer' || c.status === 'Under_Review').length,
-          changesRequestedCount: campaigns.filter(c => c.status === 'Changes_Requested').length,
-          approvedCount: campaigns.filter(c => c.status === 'Approved').length,
+          underReviewCount: campaigns.filter(c => ['Pending_Reviewer', 'Under_Review', 'SUBMITTED_FOR_REVIEW'].includes(c.status)).length,
+          changesRequestedCount: campaigns.filter(c => ['Changes_Requested', 'CORRECTION_REQUIRED'].includes(c.status)).length,
+          approvedCount: campaigns.filter(c => ['Approved', 'APPROVED_FOR_PUBLICATION'].includes(c.status)).length,
           myTrustReceiptsCount: receipts.length,
         },
         myCampaigns: campaigns,
-        recentScans: store.data.complianceScans || [],
+        recentScans: scans,
+        activityLogs: auditLogs.slice(0, 10),
       });
     }
 
     const [
       myCampaigns,
-      changesRequested,
-      pendingAdmin,
+      myScans,
+      changesRequestedCampaigns,
+      changesRequestedScans,
+      pendingReviewCampaigns,
       myReceipts,
-      recentScans
+      creatorAuditLogs
     ] = await Promise.all([
       Campaign.find({
         $or: [{ creator: userId }, { organization: req.user.organization }]
-      }).sort({ createdAt: -1 }).limit(15),
+      }).sort({ updatedAt: -1 }).limit(20),
+      ComplianceScan.find({
+        $or: [{ creator: userId }, { submittedBy: userId }]
+      }).sort({ updatedAt: -1 }).limit(10),
       Campaign.find({
         $or: [{ creator: userId }, { organization: req.user.organization }],
-        status: 'Changes_Requested'
+        status: { $in: ['Changes_Requested', 'CORRECTION_REQUIRED'] }
+      }),
+      ComplianceScan.find({
+        $or: [{ creator: userId }, { submittedBy: userId }],
+        status: { $in: ['CORRECTION_REQUIRED', 'Changes_Requested'] }
       }),
       Campaign.find({
         $or: [{ creator: userId }, { organization: req.user.organization }],
-        status: { $in: ['Draft', 'Pending_Admin_Review'] }
+        status: { $in: ['Draft', 'Pending_Admin_Review', 'Pending_Reviewer', 'SUBMITTED_FOR_REVIEW', 'Under_Review'] }
       }),
       TrustReceipt.find({
         $or: [{ 'signatories.creator.name': req.user.name }, { organization: req.user.organization }]
       }).sort({ issueTimestamp: -1 }).limit(6),
-      ComplianceScan.find({
-        $or: [{ creator: userId }, { organization: req.user.organization }]
-      }).sort({ createdAt: -1 }).limit(6)
+      AuditLog.find({
+        userId: userId.toString()
+      }).sort({ createdAt: -1 }).limit(12)
     ]);
+
+    // Combine changes requested list from campaigns and scans
+    const allChangesRequested = [...changesRequestedCampaigns];
+    const seenChangeNames = new Set(changesRequestedCampaigns.map(c => c.name));
+    for (const s of changesRequestedScans) {
+      if (!seenChangeNames.has(s.campaignName)) {
+        allChangesRequested.push({
+          _id: s._id,
+          scanId: s.scanId,
+          name: s.campaignName,
+          status: s.status,
+          reviewerComments: s.reviewerComments,
+          isScan: true,
+        });
+      }
+    }
+
+    // Merge scans into myCampaigns if not already present
+    const combinedCampaigns = [...myCampaigns];
+    const seenCampaignNames = new Set(myCampaigns.map(c => c.name));
+    for (const s of myScans) {
+      if (!seenCampaignNames.has(s.campaignName)) {
+        combinedCampaigns.push({
+          _id: s._id,
+          scanId: s.scanId,
+          name: s.campaignName,
+          marketingChannel: 'Multi-Channel (Web & Poster)',
+          status: s.status,
+          complianceScore: s.complianceScore,
+          criticalIssuesCount: s.criticalCount || 0,
+          createdAt: s.createdAt,
+          updatedAt: s.updatedAt,
+          isScan: true,
+        });
+      }
+    }
 
     return res.json({
       success: true,
       role: 'Creator',
       metrics: {
-        myCampaignsCount: myCampaigns.length,
-        pendingAdminRequestsCount: pendingAdmin.length,
-        changesRequestedCount: changesRequested.length,
-        approvedCount: myCampaigns.filter(c => c.status === 'Approved').length,
+        myCampaignsCount: combinedCampaigns.length,
+        pendingAdminRequestsCount: pendingReviewCampaigns.length,
+        changesRequestedCount: allChangesRequested.length,
+        approvedCount: combinedCampaigns.filter(c => ['Approved', 'APPROVED_FOR_PUBLICATION'].includes(c.status)).length,
         myTrustReceiptsCount: myReceipts.length,
       },
-      myCampaigns,
-      changesRequested,
-      pendingAdmin,
+      myCampaigns: combinedCampaigns,
+      changesRequested: allChangesRequested,
+      pendingAdmin: pendingReviewCampaigns,
       myReceipts,
-      recentScans,
+      recentScans: myScans,
+      activityLogs: creatorAuditLogs,
     });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
@@ -276,33 +380,59 @@ export const getReviewerDashboardData = async (req, res) => {
         success: true,
         role: 'Reviewer',
         metrics: {
-          assignedCampaignsCount: campaigns.filter(c => c.status === 'Pending_Reviewer' || c.status === 'Under_Review').length,
+          assignedCampaignsCount: campaigns.filter(c => ['Pending_Reviewer', 'Under_Review', 'SUBMITTED_FOR_REVIEW'].includes(c.status)).length,
           criticalCardsCount: proofCards.filter(p => p.severity === 'Critical' && p.status === 'Open').length,
-          forwardedToManagerCount: campaigns.filter(c => c.status === 'Pending_Manager_Approval').length,
-          changesRequestedCount: campaigns.filter(c => c.status === 'Changes_Requested').length,
+          forwardedToManagerCount: campaigns.filter(c => ['Pending_Manager_Approval', 'PENDING_MANAGER_APPROVAL'].includes(c.status)).length,
+          changesRequestedCount: campaigns.filter(c => ['Changes_Requested', 'CORRECTION_REQUIRED'].includes(c.status)).length,
         },
-        reviewQueue: campaigns.filter(c => c.status === 'Pending_Reviewer' || c.status === 'Under_Review'),
+        reviewQueue: campaigns.filter(c => ['Pending_Reviewer', 'Under_Review', 'SUBMITTED_FOR_REVIEW'].includes(c.status)),
         recentProofCards: proofCards.slice(0, 8),
       });
     }
 
     const [
-      reviewQueue,
+      campaignQueue,
+      scanQueue,
       forwardedToManager,
       changesRequested,
       openProofCards,
       reviewedHistory
     ] = await Promise.all([
       Campaign.find({
-        status: { $in: ['Pending_Reviewer', 'Under_Review', 'Scan_Completed'] }
+        status: { $in: ['Pending_Reviewer', 'Under_Review', 'Scan_Completed', 'SUBMITTED_FOR_REVIEW', 'Submitted_for_Review', 'Submitted', 'Pending_Admin_Review'] }
       }).populate('creator', 'name email').sort({ submissionTime: -1, updatedAt: -1 }),
-      Campaign.find({ status: 'Pending_Manager_Approval' }).populate('creator', 'name email'),
-      Campaign.find({ status: 'Changes_Requested' }).populate('creator', 'name email'),
+      ComplianceScan.find({
+        status: { $in: ['SUBMITTED_FOR_REVIEW', 'Submitted_for_Review', 'Pending_Reviewer', 'PENDING_REVIEWER'] }
+      }).populate('submittedBy', 'name email').sort({ updatedAt: -1 }),
+      Campaign.find({ status: { $in: ['Pending_Manager_Approval', 'PENDING_MANAGER_APPROVAL'] } }).populate('creator', 'name email'),
+      Campaign.find({ status: { $in: ['Changes_Requested', 'CORRECTION_REQUIRED'] } }).populate('creator', 'name email'),
       ProofCard.find({ status: 'Open' }).sort({ severity: 1, createdAt: -1 }).limit(10),
       Campaign.find({
-        status: { $in: ['Pending_Manager_Approval', 'Approved', 'Rejected'] }
+        status: { $in: ['Pending_Manager_Approval', 'Approved', 'Rejected', 'APPROVED_FOR_PUBLICATION'] }
       }).sort({ updatedAt: -1 }).limit(10)
     ]);
+
+    // Merge scans submitted for review into reviewQueue if not duplicate
+    const reviewQueue = [...campaignQueue];
+    const seenNames = new Set(campaignQueue.map(c => c.name));
+    for (const s of scanQueue) {
+      if (!seenNames.has(s.campaignName)) {
+        reviewQueue.push({
+          _id: s._id,
+          scanId: s.scanId,
+          name: s.campaignName,
+          description: s.campaignDescription,
+          websiteUrl: s.websiteUrl,
+          posterUrl: s.posterUrl,
+          creator: s.submittedBy || { name: s.auditTrail?.[0]?.performedBy || 'Creator' },
+          complianceScore: s.complianceScore,
+          criticalIssuesCount: s.criticalCount || 0,
+          status: s.status,
+          createdAt: s.createdAt,
+          isScan: true,
+        });
+      }
+    }
 
     return res.json({
       success: true,

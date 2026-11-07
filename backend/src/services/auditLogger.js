@@ -19,7 +19,19 @@ export const logAuditEvent = async ({
 }) => {
   try {
     const timestamp = new Date();
-    const payload = `${userId}|${action}|${entityType}|${entityId}|${JSON.stringify(newValue)}|${timestamp.toISOString()}`;
+
+    // Query last audit record to chain previousHash
+    let previousHash = '0000000000000000000000000000000000000000000000000000000000000000';
+    try {
+      const lastLog = await AuditLog.findOne().sort({ createdAt: -1 });
+      if (lastLog && lastLog.tamperHash) {
+        previousHash = lastLog.tamperHash;
+      }
+    } catch {
+      // fallback to initial genesis hash
+    }
+
+    const payload = `${previousHash}|${userId}|${action}|${entityType}|${entityId}|${JSON.stringify(newValue)}|${timestamp.toISOString()}`;
     const tamperHash = crypto.createHash('sha256').update(payload).digest('hex');
 
     const entry = await AuditLog.create({
@@ -36,6 +48,7 @@ export const logAuditEvent = async ({
       newValue,
       details,
       campaignVersion,
+      previousHash,
       tamperHash,
       ipAddress,
     });

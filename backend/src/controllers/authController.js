@@ -5,16 +5,12 @@ import { isDbConnected } from '../config/db.js';
 import { store } from '../services/dataStore.js';
 import { logAuditEvent } from '../services/auditLogger.js';
 
-const JWT_SECRET = process.env.JWT_SECRET;
-if (!JWT_SECRET && process.env.NODE_ENV === 'production') {
-  throw new Error('FATAL: JWT_SECRET environment variable is not set. Cannot start in production without it.');
-}
-const EFFECTIVE_JWT_SECRET = JWT_SECRET || 'dev_only_trustora_secret_CHANGE_IN_PRODUCTION';
+const getJwtSecret = () => process.env.JWT_SECRET || 'dev_only_trustora_secret_CHANGE_IN_PRODUCTION';
 
 const generateToken = (id, role = 'Creator') => {
   return jwt.sign(
     { id, role },
-    EFFECTIVE_JWT_SECRET,
+    getJwtSecret(),
     { expiresIn: process.env.JWT_EXPIRES_IN || '7d' }
   );
 };

@@ -42,10 +42,14 @@ export default function ReviewerDashboard() {
     }
   };
 
-  const handleForwardToManager = async (campaignId) => {
+  const handleForwardToManager = async (camp) => {
     try {
       setActionLoading(true);
-      const res = await api.post(`/campaigns/${campaignId}/forward-to-manager`, {
+      const url = camp.isScan
+        ? `/scans/${camp.scanId || camp._id}/forward-to-manager`
+        : `/campaigns/${camp._id}/forward-to-manager`;
+
+      const res = await api.post(url, {
         comments: selectedNote || 'Compliance evaluation completed by Reviewer. Recommended for final Manager approval.'
       });
       if (res.data?.success) {
@@ -59,12 +63,16 @@ export default function ReviewerDashboard() {
     }
   };
 
-  const handleRequestChanges = async (campaignId) => {
+  const handleRequestChanges = async (camp) => {
     const reason = prompt('Please enter the specific remediation notes for the Creator:');
     if (!reason) return;
     try {
       setActionLoading(true);
-      const res = await api.post(`/campaigns/${campaignId}/request-changes`, {
+      const url = camp.isScan
+        ? `/scans/${camp.scanId || camp._id}/request-changes`
+        : `/campaigns/${camp._id}/request-changes`;
+
+      const res = await api.post(url, {
         comments: reason
       });
       if (res.data?.success) {
@@ -213,20 +221,20 @@ export default function ReviewerDashboard() {
                       </td>
                       <td className="py-3 px-4 text-right space-x-2">
                         <Link
-                          to={`/dashboard/campaigns/${camp._id}`}
+                          to={camp.scanId ? `/dashboard/scans/${camp.scanId}` : `/dashboard/campaigns/${camp._id}`}
                           className="px-2.5 py-1.5 rounded-lg bg-white border border-[#E3E3E7] text-[#171717] text-[11px] font-semibold hover:bg-[#F8F8FA]"
                         >
-                          Inspect Cards
+                          {camp.scanId ? 'Inspect Findings' : 'Inspect Cards'}
                         </Link>
                         <button
-                          onClick={() => handleRequestChanges(camp._id)}
+                          onClick={() => handleRequestChanges(camp)}
                           disabled={actionLoading}
                           className="px-2.5 py-1.5 rounded-lg bg-[#FDF0EE] hover:bg-[#fae2df] text-[#D9534F] border border-[#F8CBC8] text-[11px] font-semibold"
                         >
                           Request Changes
                         </button>
                         <button
-                          onClick={() => handleForwardToManager(camp._id)}
+                          onClick={() => handleForwardToManager(camp)}
                           disabled={actionLoading || (camp.criticalIssuesCount > 0)}
                           className={`px-3 py-1.5 rounded-lg text-white text-[11px] font-bold shadow-xs transition-all ${
                             (camp.criticalIssuesCount > 0)

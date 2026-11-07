@@ -41,15 +41,55 @@ export default function ManagerDashboard() {
     }
   };
 
-  const handleManagerApprove = async (campaignId) => {
+  const handleManagerApprove = async (camp) => {
     try {
       setActionLoading(true);
-      const res = await api.post(`/campaigns/${campaignId}/approve`, {
-        comments: 'Certified by Chief Brand Governance Manager. Trust Receipt sealed.'
-      });
-      if (res.data?.success) {
-        alert('Campaign Approved & Trust Receipt issued successfully!');
-        fetchManagerData();
+      if (camp.isScan) {
+        const res = await api.post(`/scans/${camp.scanId || camp._id}/decision`, {
+          decision: 'Final_Approve',
+          comment: 'Certified by Chief Brand Governance Manager. Trust Receipt sealed.'
+        });
+        if (res.data?.success) {
+          alert('Campaign Approved & Trust Receipt issued successfully!');
+          fetchManagerData();
+        }
+      } else {
+        const res = await api.post(`/campaigns/${camp._id}/approve`, {
+          comments: 'Certified by Chief Brand Governance Manager. Trust Receipt sealed.'
+        });
+        if (res.data?.success) {
+          alert('Campaign Approved & Trust Receipt issued successfully!');
+          fetchManagerData();
+        }
+      }
+    } catch (err) {
+      alert(err.response?.data?.message || err.message);
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleManagerRequestChanges = async (camp) => {
+    const reason = prompt('Please enter the specific remediation notes for the Creator:');
+    if (!reason) return;
+    try {
+      setActionLoading(true);
+      if (camp.isScan) {
+        const res = await api.post(`/scans/${camp.scanId || camp._id}/request-changes`, {
+          comments: reason
+        });
+        if (res.data?.success) {
+          alert('Changes requested. Campaign returned to Creator for remediation.');
+          fetchManagerData();
+        }
+      } else {
+        const res = await api.post(`/campaigns/${camp._id}/request-changes`, {
+          comments: reason
+        });
+        if (res.data?.success) {
+          alert('Changes requested. Campaign returned to Creator for remediation.');
+          fetchManagerData();
+        }
       }
     } catch (err) {
       alert(err.response?.data?.message || err.message);
@@ -185,13 +225,20 @@ export default function ManagerDashboard() {
                       </td>
                       <td className="py-3 px-4 text-right space-x-2">
                         <Link
-                          to={`/dashboard/campaigns/${camp._id}`}
+                          to={camp.scanId ? `/dashboard/scans/${camp.scanId}` : `/dashboard/campaigns/${camp._id}`}
                           className="px-2.5 py-1.5 rounded-lg bg-white border border-[#E3E3E7] text-[#171717] text-[11px] font-semibold hover:bg-[#F8F8FA]"
                         >
-                          Inspect Cards
+                          {camp.scanId ? 'Inspect Findings' : 'Inspect Cards'}
                         </Link>
                         <button
-                          onClick={() => handleManagerApprove(camp._id)}
+                          onClick={() => handleManagerRequestChanges(camp)}
+                          disabled={actionLoading}
+                          className="px-2.5 py-1.5 rounded-lg bg-[#FFF7E8] hover:bg-[#FDE1B3] border border-[#FDE1B3] text-[#E6A23C] text-[11px] font-semibold"
+                        >
+                          Request Changes
+                        </button>
+                        <button
+                          onClick={() => handleManagerApprove(camp)}
                           disabled={actionLoading}
                           className="px-3 py-1.5 rounded-lg bg-[#378748] hover:bg-[#2e703c] text-white text-[11px] font-bold shadow-xs transition-all"
                         >
@@ -205,6 +252,57 @@ export default function ManagerDashboard() {
             </div>
           )}
         </div>
+
+        {/* Section 1B: Active Governance Pipeline (In-Flight Under Review) */}
+        {data?.activePipeline && data.activePipeline.length > 0 && (
+          <div className="p-6 rounded-2xl bg-white border border-[#E3E3E7] shadow-card space-y-4">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center space-x-2">
+                <Clock className="w-4 h-4 text-[#E6A23C]" />
+                <h3 className="text-sm font-bold text-[#171717]">
+                  Active Governance Pipeline ({data.activePipeline.length})
+                </h3>
+              </div>
+              <span className="text-[11px] text-[#666666]">Campaigns currently undergoing Reviewer compliance inspection</span>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-[#E3E3E7] text-[10px] uppercase tracking-wider text-[#666666] bg-[#F8F8FA]">
+                    <th className="py-2.5 px-4">Campaign Name</th>
+                    <th className="py-2.5 px-4">Creator</th>
+                    <th className="py-2.5 px-4">Compliance Score</th>
+                    <th className="py-2.5 px-4">Status</th>
+                    <th className="py-2.5 px-4 text-right">Inspect</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#E3E3E7]">
+                  {data.activePipeline.map((camp) => (
+                    <tr key={camp._id} className="hover:bg-[#F8F8FA]/60">
+                      <td className="py-3 px-4 font-bold text-[#171717]">{camp.name}</td>
+                      <td className="py-3 px-4 text-[#666666]">{camp.creator?.name || 'Creator'}</td>
+                      <td className="py-3 px-4 font-mono font-bold text-[#171717]">{camp.complianceScore || 0}%</td>
+                      <td className="py-3 px-4">
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#FFF7E8] text-[#E6A23C] border border-[#FDE1B3]">
+                          {camp.status}
+                        </span>
+                      </td>
+                      <td className="py-3 px-4 text-right">
+                        <Link
+                          to={camp.scanId ? `/dashboard/scans/${camp.scanId}` : `/dashboard/campaigns/${camp._id}`}
+                          className="px-2.5 py-1.5 rounded-lg bg-white border border-[#E3E3E7] text-[#171717] text-[11px] font-semibold hover:bg-[#F8F8FA]"
+                        >
+                          View Details
+                        </Link>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
 
         {/* Section 2: Knowledge Base Passports & Recent Receipts */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">

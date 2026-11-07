@@ -57,6 +57,10 @@ const auditLogSchema = new mongoose.Schema({
   campaignVersion: {
     type: Number,
   },
+  previousHash: {
+    type: String,
+    default: '0000000000000000000000000000000000000000000000000000000000000000',
+  },
   tamperHash: {
     type: String, // SHA-256 hash of this event entry
   },
@@ -69,4 +73,5 @@ const auditLogSchema = new mongoose.Schema({
 });
 
 export const AuditLog = mongoose.model('AuditLog', auditLogSchema);
+export default AuditLog;
 

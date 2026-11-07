@@ -41,6 +41,7 @@ const campaignSchema = new mongoose.Schema({
       'Admin_Approved',
       'Pending_Reviewer',
       'Under_Review',
+      'In_Review',
       'Changes_Requested',
       'Pending_Manager_Approval',
       'Approved',

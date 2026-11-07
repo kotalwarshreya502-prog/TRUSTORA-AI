@@ -5,6 +5,7 @@ import path from 'path';
 import dotenv from 'dotenv';
 import multer from 'multer';
 import { connectDB } from './config/db.js';
+import { ensureBaselineSeeded } from './services/autoSeed.js';
 
 // Route imports
 import authRoutes from './routes/authRoutes.js';
@@ -27,8 +28,12 @@ dotenv.config();
 const app = express();
 const DEFAULT_PORT = process.env.PORT || 5001;
 
-// Connect to Database
-connectDB();
+// Connect to Database and ensure baseline seeding
+connectDB().then((connected) => {
+  if (connected) {
+    ensureBaselineSeeded();
+  }
+});
 
 // Middleware — skip body parsers for multipart (Multer handles those)
 const allowedOrigins = [

@@ -155,12 +155,23 @@ const complianceScanSchema = new mongoose.Schema({
       'ANALYSIS_COMPLETED',
       'ANALYSIS_FAILED',
       'PARTIALLY_COMPLETED',
+      'NEEDS_REVIEW',
       'PENDING_ADMIN_REVIEW',
       'UNDER_ADMIN_REVIEW',
       'CORRECTION_REQUIRED',
       'APPROVED',
       'REJECTED',
-      'APPROVED_FOR_PUBLICATION'
+      'APPROVED_FOR_PUBLICATION',
+      'SUBMITTED_FOR_REVIEW',
+      'Submitted_for_Review',
+      'Pending_Reviewer',
+      'PENDING_REVIEWER',
+      'Pending_Manager_Approval',
+      'PENDING_MANAGER_APPROVAL',
+      'Changes_Requested',
+      'CHANGES_REQUESTED',
+      'Resubmitted',
+      'RESUBMITTED'
     ],
     default: 'PENDING_ADMIN_REVIEW',
   },
@@ -237,9 +248,31 @@ const complianceScanSchema = new mongoose.Schema({
     type: mongoose.Schema.Types.ObjectId,
     ref: 'User',
   },
+  creator: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User',
+  },
   reviewedBy: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'User',
+  },
+  assignedReviewer: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User',
+  },
+  reviewerComments: [{
+    author: String,
+    role: String,
+    comment: String,
+    timestamp: { type: Date, default: Date.now }
+  }],
+  reviewRecommendation: {
+    recommendedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    recommendedAt: Date,
+    comment: String,
+  },
+  submissionTime: {
+    type: Date,
   },
   trustReceiptId: {
     type: String,

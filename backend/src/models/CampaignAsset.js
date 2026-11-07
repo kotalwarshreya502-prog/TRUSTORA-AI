@@ -16,7 +16,7 @@ const campaignAssetSchema = new mongoose.Schema({
   },
   channel: {
     type: String,
-    enum: ['Instagram', 'Website', 'Facebook', 'Email', 'Marathi Ad', 'LinkedIn', 'Twitter/X', 'Print', 'Billboard', 'General'],
+    enum: ['Instagram', 'Website', 'Facebook', 'Email', 'Marathi Ad', 'LinkedIn', 'Twitter/X', 'Print', 'Billboard', 'General', 'Multi-Channel'],
     default: 'General',
   },
   assetType: {

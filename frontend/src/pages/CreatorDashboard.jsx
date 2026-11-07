@@ -12,7 +12,11 @@ import {
   CheckCircle2,
   ArrowRight,
   RefreshCw,
-  ExternalLink
+  ExternalLink,
+  History,
+  Send,
+  FileText,
+  ShieldCheck
 } from 'lucide-react';
 import Header from '../components/Header';
 import api from '../api/client';
@@ -211,10 +215,10 @@ export default function CreatorDashboard() {
                       </td>
                       <td className="py-3 px-4 text-right">
                         <Link
-                          to={`/dashboard/campaigns/${camp._id}`}
+                          to={camp.scanId ? `/dashboard/scans/${camp.scanId}` : `/dashboard/campaigns/${camp._id}`}
                           className="px-2.5 py-1.5 rounded-lg bg-white border border-[#E3E3E7] text-[#171717] text-[11px] font-semibold hover:bg-[#F8F8FA]"
                         >
-                          Open Campaign
+                          {camp.scanId ? 'Open Scan' : 'Open Campaign'}
                         </Link>
                       </td>
                     </tr>
@@ -257,6 +261,62 @@ export default function CreatorDashboard() {
               </div>
             ))}
           </div>
+        </div>
+
+        {/* Section 4: Creator Immutable Activity Log & Audit Ledger */}
+        <div className="p-6 rounded-2xl bg-white border border-[#E3E3E7] shadow-card space-y-4">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center space-x-2">
+              <History className="w-4 h-4 text-[#7764B8]" />
+              <h3 className="text-sm font-bold text-[#171717]">Creator Activity Log (MongoDB Audit Ledger)</h3>
+            </div>
+            <Link to="/dashboard/audit-logs" className="text-xs text-[#7764B8] hover:underline font-semibold flex items-center space-x-1">
+              <span>View Full Audit Ledger</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </Link>
+          </div>
+          <p className="text-xs text-[#666666]">
+            Every scan creation, upload, review submission, and remediation action performed by you is cryptographically recorded in MongoDB.
+          </p>
+
+          {(!data?.activityLogs || data.activityLogs.length === 0) ? (
+            <div className="p-6 text-center bg-[#F8F8FA] rounded-xl border border-[#E3E3E7] text-xs text-[#666666]">
+              No activity logs recorded yet. Create or submit a scan to begin your cryptographic audit trail.
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-[#E3E3E7] text-[10px] uppercase tracking-wider text-[#666666] bg-[#F8F8FA]">
+                    <th className="py-2.5 px-4">Event ID / Hash</th>
+                    <th className="py-2.5 px-4">Action</th>
+                    <th className="py-2.5 px-4">Details</th>
+                    <th className="py-2.5 px-4">Timestamp</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#E3E3E7]">
+                  {data.activityLogs.map((log) => (
+                    <tr key={log._id} className="hover:bg-[#F8F8FA]/60">
+                      <td className="py-3 px-4 font-mono text-[10px] text-[#7764B8]">
+                        {log.tamperHash ? log.tamperHash.slice(0, 16) + '...' : log._id.slice(-8)}
+                      </td>
+                      <td className="py-3 px-4 font-bold text-[#171717]">
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-[#F0ECF8] text-[#7764B8]">
+                          {log.action}
+                        </span>
+                      </td>
+                      <td className="py-3 px-4 text-[#666666] max-w-md truncate">
+                        {log.details || log.action}
+                      </td>
+                      <td className="py-3 px-4 text-[#666666] whitespace-nowrap text-[11px]">
+                        {new Date(log.createdAt).toLocaleString()}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
 
       </main>

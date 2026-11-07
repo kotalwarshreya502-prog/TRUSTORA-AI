@@ -29,7 +29,11 @@ import {
   FileText,
   AlertOctagon,
   RefreshCw,
-  Loader2
+  Loader2,
+  Send,
+  Check,
+  RotateCcw,
+  FileCheck2
 } from 'lucide-react';
 import api, { resolveMediaUrl } from '../api/client';
 import { useAuth } from '../context/AuthContext';
@@ -49,6 +53,15 @@ export default function AnalysisResultsPage() {
   const [editedText, setEditedText] = useState('');
   const [commentCardId, setCommentCardId] = useState(null);
   const [commentText, setCommentText] = useState('');
+
+  // Workflow Actions (Creator submit, Reviewer forward, Request changes)
+  const [submitModalOpen, setSubmitModalOpen] = useState(false);
+  const [submitNotes, setSubmitNotes] = useState('');
+  const [forwardModalOpen, setForwardModalOpen] = useState(false);
+  const [forwardComment, setForwardComment] = useState('');
+  const [requestChangesModalOpen, setRequestChangesModalOpen] = useState(false);
+  const [requestChangesComment, setRequestChangesComment] = useState('');
+  const [successNotification, setSuccessNotification] = useState('');
 
   // Admin Global Decision state
   const [decisionModal, setDecisionModal] = useState(null); // 'Final_Approve' | 'Request_Changes' | 'Reject_Campaign'
@@ -148,18 +161,87 @@ export default function AnalysisResultsPage() {
     }
   };
 
+  const handleSubmitForReview = async () => {
+    try {
+      setActionLoading(true);
+      const res = await api.post(`/scans/${scanId}/submit-for-review`, {
+        notes: submitNotes,
+      });
+      if (res.data.success) {
+        setScan(res.data.scan);
+        setSubmitModalOpen(false);
+        setSubmitNotes('');
+        setSuccessNotification('Campaign successfully submitted for review! It has been added to the Reviewer Queue (Dhanashri Dilip Bhakare) and Manager oversight pipeline.');
+      }
+    } catch (err) {
+      alert(err.response?.data?.message || err.message || 'Submission failed');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleForwardToManager = async () => {
+    try {
+      setActionLoading(true);
+      const res = await api.post(`/scans/${scanId}/forward-to-manager`, {
+        comments: forwardComment,
+      });
+      if (res.data.success) {
+        setScan(res.data.scan);
+        setForwardModalOpen(false);
+        setForwardComment('');
+        setSuccessNotification('Campaign verified by Reviewer and forwarded to Manager for final sign-off!');
+      }
+    } catch (err) {
+      alert(err.response?.data?.message || err.message || 'Action failed');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleRequestChangesReviewer = async () => {
+    try {
+      setActionLoading(true);
+      const res = await api.post(`/scans/${scanId}/request-changes`, {
+        comments: requestChangesComment,
+      });
+      if (res.data.success) {
+        setScan(res.data.scan);
+        setRequestChangesModalOpen(false);
+        setRequestChangesComment('');
+        setSuccessNotification('Changes requested. Campaign returned to Creator for remediation with your review notes.');
+      }
+    } catch (err) {
+      alert(err.response?.data?.message || err.message || 'Action failed');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
   const getStatusBadge = (status) => {
     switch (status) {
       case 'APPROVED_FOR_PUBLICATION':
       case 'APPROVED':
+      case 'Approved':
         return <span className="trustora-badge-green">● APPROVED FOR PUBLICATION</span>;
+      case 'SUBMITTED_FOR_REVIEW':
+      case 'Submitted_for_Review':
+      case 'Pending_Reviewer':
+      case 'PENDING_REVIEWER':
+        return <span className="trustora-badge-purple">● SUBMITTED FOR REVIEW</span>;
+      case 'PENDING_MANAGER_APPROVAL':
+      case 'Pending_Manager_Approval':
+        return <span className="trustora-badge-warning">● PENDING MANAGER SIGN-OFF</span>;
       case 'PENDING_ADMIN_REVIEW':
         return <span className="trustora-badge-purple">● PENDING ADMIN REVIEW</span>;
       case 'UNDER_ADMIN_REVIEW':
-        return <span className="trustora-badge-warning">● UNDER ADMIN REVIEW</span>;
+      case 'Under_Review':
+        return <span className="trustora-badge-warning">● UNDER REVIEW</span>;
       case 'CORRECTION_REQUIRED':
+      case 'Changes_Requested':
         return <span className="trustora-badge-warning">● CORRECTION REQUIRED</span>;
       case 'REJECTED':
+      case 'Rejected':
         return <span className="trustora-badge-error">● CAMPAIGN REJECTED</span>;
       default:
         return <span className="trustora-badge-gray">● {status}</span>;
@@ -218,6 +300,10 @@ export default function AnalysisResultsPage() {
   };
 
   const isAdminOrManager = user && ['Admin', 'Manager'].includes(user.role);
+  const isReviewer = user && ['Reviewer', 'Admin'].includes(user.role);
+  const isCreator = !user || user.role === 'Creator';
+  const isSubmitted = ['SUBMITTED_FOR_REVIEW', 'Submitted_for_Review', 'Pending_Reviewer', 'PENDING_REVIEWER', 'PENDING_MANAGER_APPROVAL', 'Pending_Manager_Approval', 'APPROVED', 'APPROVED_FOR_PUBLICATION'].includes(scan?.status);
+  const isChangesRequested = ['CORRECTION_REQUIRED', 'Changes_Requested'].includes(scan?.status);
 
   if (loading) {
     return (
@@ -404,7 +490,7 @@ export default function AnalysisResultsPage() {
         </div>
 
         {/* Global Status Badge & Quick Action */}
-        <div className="flex items-center space-x-3">
+        <div className="flex flex-wrap items-center gap-2">
           {getStatusBadge(scan.status)}
           {scan.trustReceiptId && (
             <Link
@@ -415,8 +501,110 @@ export default function AnalysisResultsPage() {
               <span>{scan.trustReceiptId}</span>
             </Link>
           )}
+
+          {(!isSubmitted && !isChangesRequested) && (
+            <button
+              onClick={() => setSubmitModalOpen(true)}
+              className="px-3.5 py-1.5 rounded-xl bg-[#7764B8] hover:bg-[#6653A5] text-white font-bold text-xs shadow-subtle flex items-center space-x-1.5 transition-all"
+            >
+              <Send className="w-3.5 h-3.5" />
+              <span>Submit for Review</span>
+            </button>
+          )}
+
+          {isChangesRequested && (
+            <button
+              onClick={() => setSubmitModalOpen(true)}
+              className="px-3.5 py-1.5 rounded-xl bg-[#7764B8] hover:bg-[#6653A5] text-white font-bold text-xs shadow-subtle flex items-center space-x-1.5 transition-all"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              <span>Resubmit for Review</span>
+            </button>
+          )}
         </div>
       </div>
+
+      {/* SUCCESS NOTIFICATION BANNER */}
+      {successNotification && (
+        <div className="p-4 rounded-2xl bg-[#E1F0E2] border border-[#C5E4C7] text-xs text-[#378748] flex items-center justify-between gap-3 shadow-subtle">
+          <div className="flex items-center space-x-2.5">
+            <CheckCircle2 className="w-5 h-5 shrink-0" />
+            <span className="font-semibold">{successNotification}</span>
+          </div>
+          <button
+            onClick={() => setSuccessNotification('')}
+            className="text-xs font-bold underline hover:no-underline"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      {/* WORKFLOW STATUS & CALL-TO-ACTION CARD */}
+      {!isSubmitted && !isChangesRequested && (
+        <div className="p-5 rounded-2xl bg-gradient-to-r from-[#F0ECF8] via-white to-[#F0ECF8] border-2 border-[#7764B8]/40 shadow-card flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <div className="flex items-center space-x-2">
+              <span className="px-2.5 py-0.5 rounded-full bg-[#7764B8] text-white font-bold text-[10px] uppercase tracking-wide">
+                Ready for Review
+              </span>
+              <h3 className="text-sm font-bold text-[#171717]">
+                Submit Campaign to Human Reviewer Queue
+              </h3>
+            </div>
+            <p className="text-xs text-[#666666] leading-relaxed max-w-2xl">
+              Compliance scan analysis completed ({scan.complianceScore}% score, {scan.criticalCount || 0} critical issues). Click <strong>Submit for Review</strong> to forward this campaign to Reviewer <strong>Dhanashri Dilip Bhakare</strong> and make it visible in Manager governance oversight.
+            </p>
+          </div>
+          <button
+            onClick={() => setSubmitModalOpen(true)}
+            className="px-5 py-3 rounded-xl bg-[#7764B8] hover:bg-[#6653A5] text-white font-bold text-xs shadow-card flex items-center justify-center space-x-2 transition-all shrink-0"
+          >
+            <Send className="w-4 h-4" />
+            <span>Submit for Review →</span>
+          </button>
+        </div>
+      )}
+
+      {isChangesRequested && (
+        <div className="p-5 rounded-2xl bg-[#FFF7E8] border-2 border-[#FDE1B3] shadow-card flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <div className="flex items-center space-x-2 text-[#E6A23C]">
+              <AlertTriangle className="w-5 h-5 shrink-0" />
+              <h3 className="text-sm font-bold text-[#171717]">
+                Action Required: Remediation Requested by Reviewer
+              </h3>
+            </div>
+            <p className="text-xs text-[#666666] leading-relaxed">
+              Reviewer Notes: <em>"{scan.reviewerComments?.[scan.reviewerComments.length - 1]?.comment || 'Please update pricing or claims before resubmitting.'}"</em>
+            </p>
+          </div>
+          <button
+            onClick={() => setSubmitModalOpen(true)}
+            className="px-5 py-3 rounded-xl bg-[#7764B8] hover:bg-[#6653A5] text-white font-bold text-xs shadow-card flex items-center justify-center space-x-2 transition-all shrink-0"
+          >
+            <RefreshCw className="w-4 h-4" />
+            <span>Resubmit for Review →</span>
+          </button>
+        </div>
+      )}
+
+      {isSubmitted && !scan.trustReceiptId && (
+        <div className="p-4 rounded-2xl bg-[#F0ECF8] border border-[#B8AED4] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+          <div className="flex items-center space-x-2.5">
+            <CheckCircle2 className="w-5 h-5 text-[#7764B8] shrink-0" />
+            <div>
+              <div className="font-bold text-[#171717]">Submitted to Compliance Review Pipeline</div>
+              <div className="text-[#666666] text-[11px]">
+                Under evaluation by Reviewer Queue (Dhanashri Dilip Bhakare). Manager final sign-off pending verification.
+              </div>
+            </div>
+          </div>
+          <span className="text-[11px] font-mono font-bold text-[#7764B8] bg-white px-3 py-1 rounded-lg border border-[#B8AED4] self-start sm:self-auto">
+            Status: {scan.status}
+          </span>
+        </div>
+      )}
 
       {/* 2. REAL CRAWLER STATUS / RESTRICTION BANNER (Handles Amazon 503 / Anti-bot limitations accurately) */}
       {scan.isCrawlBlocked ? (
@@ -937,16 +1125,58 @@ export default function AnalysisResultsPage() {
                   </div>
                 )}
 
-                {/* Admin Card Action Buttons */}
-                {isAdminOrManager && (
+                {/* Reviewer & Admin Proof Card Actions */}
+                {(isAdminOrManager || isReviewer) && (
                   <div className="pt-2 flex flex-wrap items-center justify-between gap-2 border-t border-[#E3E3E7] text-xs">
-                    <div className="flex items-center space-x-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        onClick={() => handleCardAction(card.issueId, 'Mark_Valid')}
+                        disabled={actionLoading}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold flex items-center space-x-1 transition-all ${
+                          card.verificationStatus === 'Verified_Mismatch'
+                            ? 'bg-[#FDF0EE] text-[#D9534F] border border-[#F8CBC8]'
+                            : 'bg-white hover:bg-[#FDF0EE] border border-[#E3E3E7] text-[#D9534F]'
+                        }`}
+                        title="Mark this discrepancy as a genuine brand compliance mismatch"
+                      >
+                        <XCircle className="w-3 h-3" />
+                        <span>Mark Valid</span>
+                      </button>
+
+                      <button
+                        onClick={() => handleCardAction(card.issueId, 'Mark_Invalid')}
+                        disabled={actionLoading}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold flex items-center space-x-1 transition-all ${
+                          card.verificationStatus === 'Rejected_Finding'
+                            ? 'bg-[#E1F0E2] text-[#378748] border border-[#C5E4C7]'
+                            : 'bg-white hover:bg-[#E1F0E2] border border-[#E3E3E7] text-[#378748]'
+                        }`}
+                        title="Dismiss this finding as a non-issue or intentional copy"
+                      >
+                        <Check className="w-3 h-3" />
+                        <span>Mark Invalid</span>
+                      </button>
+
+                      <button
+                        onClick={() => handleCardAction(card.issueId, 'Clarification_Needed')}
+                        disabled={actionLoading}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold flex items-center space-x-1 transition-all ${
+                          card.verificationStatus === 'Uncertain'
+                            ? 'bg-[#FFF7E8] text-[#E6A23C] border border-[#FDE1B3]'
+                            : 'bg-white hover:bg-[#FFF7E8] border border-[#E3E3E7] text-[#E6A23C]'
+                        }`}
+                        title="Flag as requiring clarification or documentation"
+                      >
+                        <HelpCircle className="w-3 h-3" />
+                        <span>Clarification Needed</span>
+                      </button>
+
                       <button
                         onClick={() => handleCardAction(card.issueId, 'Approve_Correction')}
                         disabled={actionLoading}
-                        className="px-3 py-1.5 rounded-lg bg-[#E1F0E2] hover:bg-[#C5E4C7] text-[#378748] font-semibold text-[11px] flex items-center space-x-1 transition-all"
+                        className="px-2.5 py-1 rounded-lg bg-[#E1F0E2] hover:bg-[#C5E4C7] text-[#378748] font-semibold text-[11px] flex items-center space-x-1 transition-all"
                       >
-                        <ThumbsUp className="w-3.5 h-3.5" />
+                        <ThumbsUp className="w-3 h-3" />
                         <span>Approve Correction</span>
                       </button>
 
@@ -956,19 +1186,10 @@ export default function AnalysisResultsPage() {
                           setEditedText(card.suggestedCorrection);
                         }}
                         disabled={actionLoading}
-                        className="px-3 py-1.5 rounded-lg bg-white hover:bg-[#F8F8FA] border border-[#E3E3E7] text-[#171717] font-semibold text-[11px] flex items-center space-x-1 transition-all"
+                        className="px-2.5 py-1 rounded-lg bg-white hover:bg-[#F8F8FA] border border-[#E3E3E7] text-[#171717] font-semibold text-[11px] flex items-center space-x-1 transition-all"
                       >
-                        <Edit3 className="w-3.5 h-3.5" />
+                        <Edit3 className="w-3 h-3" />
                         <span>Edit Correction</span>
-                      </button>
-
-                      <button
-                        onClick={() => handleCardAction(card.issueId, 'Reject_Finding')}
-                        disabled={actionLoading}
-                        className="px-3 py-1.5 rounded-lg bg-white hover:bg-[#FDF0EE] border border-[#E3E3E7] hover:border-[#F8CBC8] text-[#D9534F] font-semibold text-[11px] flex items-center space-x-1 transition-all"
-                      >
-                        <ThumbsDown className="w-3.5 h-3.5" />
-                        <span>Dismiss Finding</span>
                       </button>
                     </div>
 
@@ -1018,7 +1239,71 @@ export default function AnalysisResultsPage() {
         </div>
       )}
 
-      {/* 10. SECTION E: ADMIN PRE-PUBLICATION DECISION GATE BAR */}
+      {/* 10. REVIEWER EVIDENCE INSPECTION & RECOMMENDATION BAR */}
+      {isReviewer && !isAdminOrManager && (
+        <div className="trustora-card p-6 border-2 border-[#7764B8] bg-white space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h3 className="text-sm font-bold text-[#171717] flex items-center space-x-2">
+                <FileCheck2 className="w-4 h-4 text-[#7764B8]" />
+                <span>Reviewer Evidence Inspection & Recommendation Gate</span>
+              </h3>
+              <p className="text-xs text-[#666666] mt-0.5">
+                Role Rule: Reviewers evaluate proof cards against official website facts, and forward to Manager for legal sign-off or request copy changes from Creator.
+              </p>
+            </div>
+            <div className="flex items-center space-x-2">
+              <button
+                onClick={() => setForwardModalOpen(true)}
+                disabled={actionLoading || (scan.criticalCount > 0)}
+                className={`px-4 py-2 rounded-xl text-white font-bold text-xs shadow-subtle flex items-center space-x-1.5 transition-all ${
+                  scan.criticalCount > 0 ? 'bg-[#999999] opacity-60 cursor-not-allowed' : 'bg-[#7764B8] hover:bg-[#6653A5]'
+                }`}
+                title={scan.criticalCount > 0 ? 'Resolve critical proof cards before recommending' : ''}
+              >
+                <Send className="w-4 h-4" />
+                <span>Forward to Manager (Recommend Approval)</span>
+              </button>
+
+              <button
+                onClick={() => setRequestChangesModalOpen(true)}
+                disabled={actionLoading}
+                className="px-4 py-2 rounded-xl bg-[#FFF7E8] hover:bg-[#FDE1B3] border border-[#FDE1B3] text-[#E6A23C] font-bold text-xs flex items-center space-x-1.5 transition-all"
+              >
+                <RotateCcw className="w-4 h-4" />
+                <span>Request Changes</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 11. CREATOR SUBMISSION ACTION BAR */}
+      {isCreator && !isSubmitted && (
+        <div className="trustora-card p-6 border-2 border-[#7764B8] bg-white space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h3 className="text-sm font-bold text-[#171717] flex items-center space-x-2">
+                <Send className="w-4 h-4 text-[#7764B8]" />
+                <span>Creator Submission Gate</span>
+              </h3>
+              <p className="text-xs text-[#666666] mt-0.5">
+                Submit this campaign to the compliance queue to initiate human Reviewer verification and Manager final sign-off.
+              </p>
+            </div>
+            <button
+              onClick={() => setSubmitModalOpen(true)}
+              disabled={actionLoading}
+              className="px-5 py-2.5 rounded-xl bg-[#7764B8] hover:bg-[#6653A5] text-white font-bold text-xs shadow-subtle flex items-center space-x-2 transition-all"
+            >
+              <Send className="w-4 h-4" />
+              <span>Submit for Review</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* 12. SECTION E: ADMIN PRE-PUBLICATION DECISION GATE BAR */}
       {isAdminOrManager && (
         <div className="trustora-card p-6 border-2 border-[#7764B8] bg-white space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -1054,6 +1339,135 @@ export default function AnalysisResultsPage() {
               >
                 <XCircle className="w-4 h-4" />
                 <span>Reject Campaign</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Submit for Review Modal */}
+      {submitModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="max-w-md w-full bg-white p-6 rounded-2xl border border-[#E3E3E7] shadow-xl space-y-4">
+            <div className="flex items-center space-x-2 text-[#7764B8]">
+              <Send className="w-5 h-5" />
+              <h3 className="text-sm font-bold text-[#171717]">Submit Campaign for Compliance Review</h3>
+            </div>
+            <p className="text-xs text-[#666666]">
+              Your campaign <strong>"{scan.campaignName}"</strong> will be dispatched to the Reviewer Queue for verification against official website DOM facts.
+            </p>
+            <div>
+              <label className="block text-xs font-bold text-[#171717] mb-1">
+                Creator Submission Notes (Optional)
+              </label>
+              <textarea
+                rows={3}
+                value={submitNotes}
+                onChange={(e) => setSubmitNotes(e.target.value)}
+                placeholder="Add context or notes for the reviewer (e.g. 'Target launch date next Friday, verified against official pricing sheet')..."
+                className="w-full p-2.5 rounded-xl border border-[#E3E3E7] text-xs focus:outline-none focus:border-[#7764B8]"
+              />
+            </div>
+            <div className="flex justify-end space-x-2 pt-2">
+              <button
+                onClick={() => setSubmitModalOpen(false)}
+                className="px-4 py-2 rounded-xl border border-[#E3E3E7] text-xs text-[#666666]"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleSubmitForReview}
+                disabled={actionLoading}
+                className="px-4 py-2 rounded-xl bg-[#7764B8] text-white text-xs font-bold shadow-subtle flex items-center space-x-1.5"
+              >
+                {actionLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
+                <span>{actionLoading ? 'Submitting...' : 'Confirm Submission'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Forward to Manager Modal */}
+      {forwardModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="max-w-md w-full bg-white p-6 rounded-2xl border border-[#E3E3E7] shadow-xl space-y-4">
+            <div className="flex items-center space-x-2 text-[#7764B8]">
+              <Send className="w-5 h-5" />
+              <h3 className="text-sm font-bold text-[#171717]">Forward to Manager for Final Sign-Off</h3>
+            </div>
+            <p className="text-xs text-[#666666]">
+              Recommend campaign <strong>"{scan.campaignName}"</strong> for final Manager approval and cryptographic Trust Receipt issuance.
+            </p>
+            <div>
+              <label className="block text-xs font-bold text-[#171717] mb-1">
+                Reviewer Recommendation Comment
+              </label>
+              <textarea
+                rows={3}
+                value={forwardComment}
+                onChange={(e) => setForwardComment(e.target.value)}
+                placeholder="e.g. All pricing and marketing claims verified against official DOM facts. Recommended for immediate sign-off."
+                className="w-full p-2.5 rounded-xl border border-[#E3E3E7] text-xs focus:outline-none focus:border-[#7764B8]"
+              />
+            </div>
+            <div className="flex justify-end space-x-2 pt-2">
+              <button
+                onClick={() => setForwardModalOpen(false)}
+                className="px-4 py-2 rounded-xl border border-[#E3E3E7] text-xs text-[#666666]"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleForwardToManager}
+                disabled={actionLoading}
+                className="px-4 py-2 rounded-xl bg-[#7764B8] text-white text-xs font-bold shadow-subtle flex items-center space-x-1.5"
+              >
+                {actionLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
+                <span>{actionLoading ? 'Forwarding...' : 'Recommend & Forward'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Request Changes Modal */}
+      {requestChangesModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="max-w-md w-full bg-white p-6 rounded-2xl border border-[#E3E3E7] shadow-xl space-y-4">
+            <div className="flex items-center space-x-2 text-[#E6A23C]">
+              <RotateCcw className="w-5 h-5" />
+              <h3 className="text-sm font-bold text-[#171717]">Request Changes from Creator</h3>
+            </div>
+            <p className="text-xs text-[#666666]">
+              This will return <strong>"{scan.campaignName}"</strong> to the Creator workspace with your required revisions.
+            </p>
+            <div>
+              <label className="block text-xs font-bold text-[#171717] mb-1">
+                Remediation Instructions for Creator
+              </label>
+              <textarea
+                rows={3}
+                value={requestChangesComment}
+                onChange={(e) => setRequestChangesComment(e.target.value)}
+                placeholder="Specify required corrections (e.g. 'Discount must not exceed 20%. Please adjust poster price tag before resubmitting.')..."
+                className="w-full p-2.5 rounded-xl border border-[#E3E3E7] text-xs focus:outline-none focus:border-[#7764B8]"
+              />
+            </div>
+            <div className="flex justify-end space-x-2 pt-2">
+              <button
+                onClick={() => setRequestChangesModalOpen(false)}
+                className="px-4 py-2 rounded-xl border border-[#E3E3E7] text-xs text-[#666666]"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleRequestChangesReviewer}
+                disabled={actionLoading}
+                className="px-4 py-2 rounded-xl bg-[#E6A23C] text-white text-xs font-bold shadow-subtle flex items-center space-x-1.5"
+              >
+                {actionLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RotateCcw className="w-3.5 h-3.5" />}
+                <span>{actionLoading ? 'Sending...' : 'Send Changes to Creator'}</span>
               </button>
             </div>
           </div>
