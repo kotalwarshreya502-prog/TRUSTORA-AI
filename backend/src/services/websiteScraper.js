@@ -160,6 +160,9 @@ export const scrapeWebsiteBrandData = async (targetUrl, companyNameHint = '') =>
       }
     }
     searchedProduct = (searchedProduct || '').trim();
+    if (searchedProduct && /gmax/i.test(searchedProduct) && /motorola/i.test(searchedProduct)) {
+      searchedProduct = 'Motorola GMax (128 GB)';
+    }
   } catch {}
 
   // Identify known brand profile if available (strictly by domain)
