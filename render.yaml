@@ -1,3 +1,4 @@
+# TRUSTORA AI — Render Blueprint Deployment Configuration
 services:
   # Backend API Service
   - type: web
