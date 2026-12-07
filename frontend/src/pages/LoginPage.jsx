@@ -29,7 +29,7 @@ export default function LoginPage({ portalRole = null }) {
       const user = await login(activeEmail, password, portalRole);
       navigate(getRoleRedirectPath(user.role));
     } catch (err) {
-      setError(err.message || 'Authentication failed. Please verify credentials.');
+      setError(err.response?.data?.message || err.message || 'Authentication failed. Please verify credentials.');
     } finally {
       setLoading(false);
     }
@@ -42,7 +42,7 @@ export default function LoginPage({ portalRole = null }) {
       const user = await loadDemoRole(role);
       navigate(getRoleRedirectPath(user.role));
     } catch (err) {
-      setError('Failed to seed demo workspace: ' + err.message);
+      setError('Failed to seed demo workspace: ' + (err.response?.data?.message || err.message));
     } finally {
       setLoading(false);
     }

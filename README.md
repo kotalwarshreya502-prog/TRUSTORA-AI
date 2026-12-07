@@ -146,7 +146,8 @@ flowchart LR
 ## 📑 Verification & Compliance Checklist
 
 - [x] Complete public marketing website (10 pages)
-- [x] JWT Authentication & 4 RBAC Roles (Admin, Creator, Reviewer, Approver)
+- [x] JWT Authentication & 4 RBAC Roles (Admin, Manager, Reviewer, Creator)
+- [x] Website vs. Poster Compliance Scan with Tesseract OCR & Universal Price/Offer/Spec Extraction
 - [x] Knowledge Base with Claim Passports (`CP-XXXX`)
 - [x] Fact Change Ripple Engine with impact simulation
 - [x] Multi-format campaign uploads (Text, PNG, JPG, PDF, DOCX)
@@ -161,9 +162,3 @@ flowchart LR
 - [x] Immutable audit trail with SHA-256 tamper hashes
 - [x] Pre-seeded TechNova Demo Workspace
 
-## Latest Project Improvements
-
-- Improved project documentation.
-- Updated project architecture details.
-- Added feature descriptions.
-- Updated project information.

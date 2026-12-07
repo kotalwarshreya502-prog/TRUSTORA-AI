@@ -41,7 +41,7 @@ export default function RegisterPage() {
       });
       navigate(getRoleRedirectPath(user.role));
     } catch (err) {
-      setError(err.message || 'Registration failed');
+      setError(err.response?.data?.message || err.message || 'Registration failed');
     } finally {
       setLoading(false);
     }
@@ -53,7 +53,7 @@ export default function RegisterPage() {
       const user = await loadDemoRole(role);
       navigate(getRoleRedirectPath(user.role));
     } catch (err) {
-      setError(err.message);
+      setError(err.response?.data?.message || err.message || 'Demo sign-in failed');
     } finally {
       setLoading(false);
     }

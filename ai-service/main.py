@@ -156,20 +156,12 @@ def check_channel_consistency(req: VerificationRequest):
         ch = asset.channel
         text = asset.content
 
-        # Extract discount %
-        m_eng = re.search(r"(\d{1,2})%\s*(?:off|discount)", text, re.IGNORECASE)
-        m_mar = re.search(r"(?:५०|50|४०|40|२०|20)%\s*(?:सवलत|off)", text, re.IGNORECASE)
-        
-        disc = None
-        if m_eng:
-            disc = int(m_eng.group(1))
-        elif m_mar:
-            if "५०" in m_mar.group(0) or "50" in m_mar.group(0):
-                disc = 50
-            elif "४०" in m_mar.group(0) or "40" in m_mar.group(0):
-                disc = 40
-            elif "२०" in m_mar.group(0) or "20" in m_mar.group(0):
-                disc = 20
+        # Extract discount % (supports both ASCII and Devanagari digits universally)
+        devanagari_map = str.maketrans("०१२३४५६७८९", "0123456789")
+        normalized_text = text.translate(devanagari_map)
+        m_disc = re.search(r"(\d{1,3})%\s*(?:off|discount|सवलत|सूट)", normalized_text, re.IGNORECASE)
+
+        disc = int(m_disc.group(1)) if m_disc else None
 
         if disc is not None:
             discounts_by_channel[ch] = disc
@@ -178,13 +170,14 @@ def check_channel_consistency(req: VerificationRequest):
     unique_discounts = set(discounts_by_channel.values())
     if len(unique_discounts) > 1:
         summary_str = " vs ".join([f"{ch}: {d}%" for ch, d in discounts_by_channel.items()])
+        min_disc = min(unique_discounts)
         collisions.append({
             "type": "PRICE_DISCOUNT_CONFLICT",
             "severity": "Critical",
             "channelsInvolved": list(discounts_by_channel.keys()),
             "breakdown": discounts_by_channel,
             "summary": f"Cross-Channel Collision: {summary_str}",
-            "recommendation": "Harmonize all channels to authorized 20% OFF cap (Code: NOVA20)."
+            "recommendation": f"Harmonize all channels to the approved promotional discount cap (lowest detected: {min_disc}% OFF)."
         })
 
     return {
